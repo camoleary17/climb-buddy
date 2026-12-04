@@ -156,6 +156,8 @@ def main():
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     for animal in ANIMALS:
         convert_animal(animal)
+    from make_ui import main as make_ui
+    make_ui()
     print("Done. Flash arrays are in climb-buddy/generated/.")
 
 

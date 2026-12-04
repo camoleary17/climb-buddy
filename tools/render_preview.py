@@ -234,7 +234,8 @@ def confetti(draw, cx, feet, tick):
         draw.rectangle([x, TOP + y, x + 1, TOP + y + 1], fill=cols[i % 5])
 
 
-def chrome(draw, name, happiness, picking=False):
+def chrome(image, name, happiness, picking=False):
+    draw = ImageDraw.Draw(image)
     draw.rectangle([0, 0, W, TOP - 1], fill=(24, 28, 38))
     draw.text((4, 6), "HAPPY", font=FONT, fill=(236, 236, 226))
     draw.rectangle([40, 6, 121, 13], fill=(60, 64, 78))
@@ -250,12 +251,32 @@ def chrome(draw, name, happiness, picking=False):
     draw.text((126, 6), str(happiness), font=FONT, fill=(236, 236, 226))
     draw.text((W - 6 - len(name) * 6, 6), name, font=FONT, fill=(255, 214, 120))
     draw.rectangle([0, 200, W, H], fill=(24, 28, 38))
-    if picking:
-        return
-    for i, (label, outline) in enumerate((("ATTEMPT", (90, 150, 230)), ("SEND", (90, 200, 120)))):
-        x = 14 + i * 160
-        draw.rounded_rectangle([x, 208, x + 131, 231], radius=5, fill=(44, 50, 66), outline=outline)
-        draw.text((x + 18, 210), label, font=FONT_BTN, fill=(240, 240, 232))
+    labels = ("PREV", "PICK", "NEXT") if picking else ("ATTEMPT", "LOG", "SEND")
+    theme = {"Dusty": "dusty", "Kip": "kip", "Craggy": "craggy", "Momo": "momo"}.get(name, "dusty")
+    tile_path = ART / "ui" / ("%s_rock.png" % theme)
+    tile = Image.open(tile_path).convert("RGB") if tile_path.is_file() else None
+    for i, label in enumerate(labels):
+        x = 4 + i * 106
+        w = (W - x - 4) if i == 2 else 100
+        slab = Image.new("RGB", (w, 32))
+        if tile is not None:
+            for row in range(32):
+                for col in range(w):
+                    slab.putpixel((col, row), tile.getpixel((col & 31, row & 31)))
+        image.paste(slab, (x, 204))
+        draw.line([(x, 204), (x + w - 1, 204)], fill=(255, 236, 210))
+        draw.line([(x, 205), (x + w - 1, 205)], fill=(255, 220, 180))
+        draw.line([(x, 234), (x + w - 1, 234)], fill=(40, 28, 20))
+        draw.line([(x, 235), (x + w - 1, 235)], fill=(24, 16, 12))
+        if theme == "craggy":
+            moss = (52, 118, 46)
+            draw.rectangle([x, 204, x + 2, 235], fill=moss)
+            draw.rectangle([x + w - 3, 204, x + w - 1, 235], fill=moss)
+            draw.rectangle([x, 204, x + w - 1, 206], fill=moss)
+            draw.rectangle([x, 233, x + w - 1, 235], fill=moss)
+        tw = len(label) * 10
+        draw.text((x + (w - tw) // 2, 210), label, font=FONT_BTN, fill=(24, 16, 12))
+        draw.text((x + (w - tw) // 2 - 1, 209), label, font=FONT_BTN, fill=(244, 241, 234))
 
 
 def mix(a, b, t, span):
@@ -470,7 +491,7 @@ def render(who, mood, now, act="idle", act_start=0):
         happiness = 90
     elif act == "try":
         happiness = 55
-    chrome(draw, name, happiness)
+    chrome(image, name, happiness)
     return image
 
 
@@ -526,6 +547,54 @@ def main():
     path = OUT / "scenes.png"
     sheet.save(path)
     print("wrote", path)
+
+    # Log menu and session summary, one per rock theme, over the happy scene.
+    menu = ["Warm-up", "Training", "Endurance", "Rest", "End session", "Done"]
+    summary_lines = ["Attempts  4", "Sends  2", "Warm-ups  1", "Training  1", "Endurance  0", "Rest  1", "Today +24"]
+    for who, stills in zip(CAST, stills):
+        theme = PREFIX[who[0]]
+        base = stills[2].copy()
+        pen = ImageDraw.Draw(base)
+        pen.rectangle([36, 36, 283, 191], fill=(90, 70, 50))
+        tile = Image.open(ART / "ui" / ("%s_rock.png" % theme)).convert("RGB")
+        panel = Image.new("RGB", (248, 156))
+        for row in range(156):
+            for col in range(248):
+                panel.putpixel((col, row), tile.getpixel((col & 31, row & 31)))
+        base.paste(panel, (36, 36))
+        if theme == "craggy":
+            moss = (52, 118, 46)
+            pen.rectangle([36, 36, 38, 191], fill=moss)
+            pen.rectangle([281, 36, 283, 191], fill=moss)
+            pen.rectangle([36, 36, 283, 38], fill=moss)
+            pen.rectangle([36, 189, 283, 191], fill=moss)
+        pen.text((52, 44), "Log", font=FONT_BTN, fill=(255, 214, 120))
+        for i, item in enumerate(menu):
+            pen.text((52, 70 + i * 20), item, font=FONT, fill=(244, 241, 234))
+        log_path = OUT / ("%s-log.png" % theme)
+        base.save(log_path)
+        print("wrote", log_path)
+
+        base = stills[2].copy()
+        pen = ImageDraw.Draw(base)
+        panel = Image.new("RGB", (264, 160))
+        for row in range(160):
+            for col in range(264):
+                panel.putpixel((col, row), tile.getpixel((col & 31, row & 31)))
+        base.paste(panel, (28, 32))
+        if theme == "craggy":
+            moss = (52, 118, 46)
+            pen.rectangle([28, 32, 30, 191], fill=moss)
+            pen.rectangle([289, 32, 291, 191], fill=moss)
+            pen.rectangle([28, 32, 291, 34], fill=moss)
+            pen.rectangle([28, 189, 291, 191], fill=moss)
+        pen.text((40, 38), "Session", font=FONT_BTN, fill=(255, 214, 120))
+        for i, item in enumerate(summary_lines):
+            pen.text((40, 62 + i * 16), item, font=FONT, fill=(244, 241, 234))
+        pen.text((40, 176), "Tap to close", font=FONT, fill=(255, 214, 120))
+        sum_path = OUT / ("%s-summary.png" % theme)
+        base.save(sum_path)
+        print("wrote", sum_path)
 
 
 if __name__ == "__main__":

@@ -7,6 +7,7 @@
 #include <math.h>
 #include <M5Unified.h>
 #include "characters.h"
+#include "generated/ui_art.h"
 
 const int kScreenW = 320;
 const int kScreenH = 240;
@@ -21,6 +22,13 @@ const int kActIdle = 0;
 const int kActTry = 1;
 const int kActClimb = 2;
 const int kActCheer = 3;
+const int kActRest = 4;
+const int kActBoost = 5;
+
+const int kOverlayNone = 0;
+const int kOverlayLog = 1;
+const int kOverlaySummary = 2;
+const int kOverlayClock = 3;
 
 int gAct = kActIdle;
 uint32_t gActStart = 0;
@@ -135,33 +143,171 @@ void drawStatus(M5Canvas &canvas, const Character &who, int happiness) {
   canvas.print(who.name);
 }
 
-void drawButtons(M5Canvas &canvas, bool picking) {
-  canvas.fillRect(0, kButtonY, kScreenW, kScreenH - kButtonY, kInk);
-  canvas.setTextSize(2);
-  canvas.setTextColor(kPaper);
-  if (picking) {
-    const char *labels[] = {"PREV", "PICK", "NEXT"};
-    uint16_t outlines[] = {kAttempt, kSend, kName};
-    for (int i = 0; i < 3; i++) {
-      int x = 8 + i * 104;
-      canvas.fillRoundRect(x, kButtonY + 6, 96, 26, 5, kButton);
-      canvas.drawRoundRect(x, kButtonY + 6, 96, 26, 5, outlines[i]);
-      int textWidth = strlen(labels[i]) * 12;
-      canvas.setCursor(x + (96 - textWidth) / 2, kButtonY + 12);
-      canvas.print(labels[i]);
+const uint16_t *rockFor(int theme) {
+  if (theme == 1) return kip_rock;
+  if (theme == 2) return craggy_rock;
+  if (theme == 3) return momo_rock;
+  return dusty_rock;
+}
+
+uint16_t scale565(uint16_t color, int numer, int denom) {
+  int r = ((color >> 11) & 31) * numer / denom;
+  int g = ((color >> 5) & 63) * numer / denom;
+  int b = (color & 31) * numer / denom;
+  if (r > 31) r = 31;
+  if (g > 63) g = 63;
+  if (b > 31) b = 31;
+  return (uint16_t)((r << 11) | (g << 5) | b);
+}
+
+void printOutlined(M5Canvas &canvas, int x, int y, const char *text, int size, uint16_t fill) {
+  canvas.setTextSize(size);
+  canvas.setTextColor(rgb565(24, 16, 12));
+  for (int dy = -1; dy <= 1; dy++) {
+    for (int dx = -1; dx <= 1; dx++) {
+      if (dx == 0 && dy == 0) continue;
+      canvas.setCursor(x + dx, y + dy);
+      canvas.print(text);
     }
-    return;
   }
-  const char *labels[] = {"ATTEMPT", "SEND"};
-  uint16_t outlines[] = {kAttempt, kSend};
-  for (int i = 0; i < 2; i++) {
-    int x = 14 + i * 160;
-    canvas.fillRoundRect(x, kButtonY + 8, 132, 24, 5, kButton);
-    canvas.drawRoundRect(x, kButtonY + 8, 132, 24, 5, outlines[i]);
-    int textWidth = strlen(labels[i]) * 12;
-    canvas.setCursor(x + (132 - textWidth) / 2, kButtonY + 12);
-    canvas.print(labels[i]);
+  canvas.setTextColor(fill);
+  canvas.setCursor(x, y);
+  canvas.print(text);
+}
+
+// A chiseled slab. pressed shifts the face down and darkens it.
+void drawRockSlab(M5Canvas &canvas, int theme, int x, int y, int w, int h, bool pressed) {
+  const uint16_t *tile = rockFor(theme);
+  int shift = pressed ? 2 : 0;
+  canvas.fillRect(x, y, w, h, kInk);
+  canvas.startWrite();
+  for (int row = 0; row < h - shift; row++) {
+    for (int col = 0; col < w; col++) {
+      uint16_t color = tile[((row & 31) * kUiTile) + (col & 31)];
+      if (pressed) {
+        color = scale565(color, 3, 4);
+      } else if (row < 2) {
+        color = scale565(color, 5, 4);
+      } else if (row >= h - shift - 2) {
+        color = scale565(color, 1, 2);
+      }
+      canvas.drawPixel(x + col, y + shift + row, color);
+    }
   }
+  // Craggy's moss sits on the rim of the whole slab, not inside the tile,
+  // so a tall panel does not grow a grid of green stripes.
+  if (theme == 2) {
+    for (int row = 0; row < h - shift; row++) {
+      for (int col = 0; col < w; col++) {
+        bool edge = col < 3 || col >= w - 3 || row < 3 || row >= (h - shift) - 3;
+        if (!edge) continue;
+        int green = 96 + ((col * 3 + row) % 5) * 8;
+        uint16_t color = rgb565(48, green, 42);
+        if (pressed) {
+          color = scale565(color, 3, 4);
+        } else if (row < 2) {
+          color = scale565(color, 5, 4);
+        } else if (row >= h - shift - 2) {
+          color = scale565(color, 1, 2);
+        }
+        canvas.drawPixel(x + col, y + shift + row, color);
+      }
+    }
+  }
+  canvas.endWrite();
+}
+
+void drawRockButton(M5Canvas &canvas, int theme, int x, int y, int w, int h, const char *label, bool pressed) {
+  drawRockSlab(canvas, theme, x, y, w, h, pressed);
+  int textWidth = strlen(label) * 12;
+  int textX = x + (w - textWidth) / 2;
+  int textY = y + (h - 16) / 2 + (pressed ? 2 : 0);
+  printOutlined(canvas, textX, textY, label, 2, kPaper);
+}
+
+void drawButtons(M5Canvas &canvas, int theme, bool picking, int pressed) {
+  canvas.fillRect(0, kButtonY, kScreenW, kScreenH - kButtonY, kInk);
+  const char *labels[3];
+  if (picking) {
+    labels[0] = "PREV";
+    labels[1] = "PICK";
+    labels[2] = "NEXT";
+  } else {
+    labels[0] = "ATTEMPT";
+    labels[1] = "LOG";
+    labels[2] = "SEND";
+  }
+  for (int i = 0; i < 3; i++) {
+    int x = 4 + i * 106;
+    int w = (i == 2) ? (kScreenW - x - 4) : 100;
+    drawRockButton(canvas, theme, x, kButtonY + 4, w, 32, labels[i], pressed == i + 1);
+  }
+}
+
+void drawRockPanel(M5Canvas &canvas, int theme, int x, int y, int w, int h) {
+  drawRockSlab(canvas, theme, x, y, w, h, false);
+}
+
+void drawLogMenu(M5Canvas &canvas, int theme) {
+  const char *items[] = {"Warm-up", "Training", "Endurance", "Rest", "End session", "Done"};
+  int x = 36;
+  int y = 36;
+  int w = 248;
+  int h = 156;
+  drawRockPanel(canvas, theme, x, y, w, h);
+  printOutlined(canvas, x + 16, y + 8, "Log", 2, kName);
+  canvas.setTextSize(1);
+  for (int i = 0; i < 6; i++) {
+    int rowY = y + 32 + i * 20;
+    printOutlined(canvas, x + 16, rowY, items[i], 1, kPaper);
+  }
+}
+
+void drawSummary(M5Canvas &canvas, int theme, int attempts, int sends, int warm, int train, int endure, int rest, int gained) {
+  int x = 28;
+  int y = 32;
+  int w = 264;
+  int h = 160;
+  drawRockPanel(canvas, theme, x, y, w, h);
+  printOutlined(canvas, x + 12, y + 6, "Session", 2, kName);
+  canvas.setTextSize(1);
+  char line[40];
+  const char *labels[] = {"Attempts", "Sends", "Warm-ups", "Training", "Endurance", "Rest"};
+  int values[] = {attempts, sends, warm, train, endure, rest};
+  for (int i = 0; i < 6; i++) {
+    snprintf(line, sizeof(line), "%s  %d", labels[i], values[i]);
+    printOutlined(canvas, x + 12, y + 28 + i * 16, line, 1, kPaper);
+  }
+  snprintf(line, sizeof(line), "Today +%d", gained);
+  printOutlined(canvas, x + 12, y + 28 + 6 * 16, line, 1, kName);
+  printOutlined(canvas, x + 12, y + h - 16, "Tap to close", 1, kPaper);
+}
+
+void drawZzz(M5Canvas &canvas, int x, int y, uint32_t now) {
+  int bob = (int)((now / 120) % 6);
+  printOutlined(canvas, x, y - bob, "z", 1, kPaper);
+  printOutlined(canvas, x + 8, y - 8 - bob, "z", 1, kPaper);
+  printOutlined(canvas, x + 16, y - 16 - bob, "Z", 1, kPaper);
+}
+
+void drawClock(M5Canvas &canvas, int theme, int year, int month, int day, int hour, int minute) {
+  int x = 28;
+  int y = 28;
+  drawRockPanel(canvas, theme, x, y, 264, 156);
+  printOutlined(canvas, x + 12, y + 6, "Set clock", 2, kName);
+  canvas.setTextSize(1);
+  char line[40];
+  snprintf(line, sizeof(line), "Year  %d", year);
+  printOutlined(canvas, x + 12, y + 32, line, 1, kPaper);
+  snprintf(line, sizeof(line), "Month %d", month);
+  printOutlined(canvas, x + 12, y + 50, line, 1, kPaper);
+  snprintf(line, sizeof(line), "Day   %d", day);
+  printOutlined(canvas, x + 12, y + 68, line, 1, kPaper);
+  snprintf(line, sizeof(line), "Hour  %d", hour);
+  printOutlined(canvas, x + 12, y + 86, line, 1, kPaper);
+  snprintf(line, sizeof(line), "Min   %d", minute);
+  printOutlined(canvas, x + 12, y + 104, line, 1, kPaper);
+  printOutlined(canvas, x + 12, y + 128, "Left -   Right +   SAVE", 1, kName);
 }
 
 int tickOf(uint32_t now) {
@@ -618,13 +764,28 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
   return false;
 }
 
-void drawWorld(M5Canvas &canvas, int whoIndex, int happiness, bool picking, uint32_t now) {
+struct Summary {
+  int attempts;
+  int sends;
+  int warm;
+  int train;
+  int endure;
+  int rest;
+  int gained;
+};
+
+void drawWorld(M5Canvas &canvas, int whoIndex, int happiness, bool picking, uint32_t now, int overlay, int pressed, const Summary &summary, int year, int month, int day, int hour, int minute) {
   const Character &who = kCharacters[whoIndex];
   int mood = picking ? kMoodHappy : moodFromHappiness(happiness);
   int frameNo = (int)((now - gActStart) / kTickMs);
-  Step step;
-  bool acting = !picking && gAct != kActIdle && actionStep(who, whoIndex, gAct, frameNo, step);
-  if (!picking && gAct != kActIdle && !acting) {
+  Step step = {};
+  step.clip = &who.happy;
+  bool scripted = gAct == kActTry || gAct == kActClimb;
+  bool acting = !picking && scripted && actionStep(who, whoIndex, gAct, frameNo, step);
+  if (!picking && scripted && !acting) {
+    gAct = kActIdle;
+  }
+  if ((gAct == kActRest || gAct == kActBoost) && now - gActStart > 1200) {
     gAct = kActIdle;
   }
 
@@ -640,7 +801,16 @@ void drawWorld(M5Canvas &canvas, int whoIndex, int happiness, bool picking, uint
   bool showHeart = false;
   bool showConfetti = false;
 
-  if (acting) {
+  if (gAct == kActRest && !picking) {
+    x = who.homeX;
+    anchor = who.homeFeet;
+    clip = &who.okay;
+  } else if (gAct == kActBoost && !picking) {
+    int hop = ((now - gActStart) / 120) % 2 ? 6 : 0;
+    x = who.homeX;
+    anchor = who.homeFeet - hop;
+    clip = &who.happyHop;
+  } else if (acting) {
     x = step.x;
     anchor = step.y;
     flip = step.flip;
@@ -665,9 +835,19 @@ void drawWorld(M5Canvas &canvas, int whoIndex, int happiness, bool picking, uint
   if (showConfetti) {
     drawConfetti(canvas, x, anchor, frameNo);
   }
+  if (gAct == kActRest && !picking) {
+    drawZzz(canvas, x + 18, kSceneTop + who.homeFeet - 70, now);
+  }
 
   drawStatus(canvas, who, happiness);
-  drawButtons(canvas, picking);
+  if (overlay == kOverlayLog) {
+    drawLogMenu(canvas, whoIndex);
+  } else if (overlay == kOverlaySummary) {
+    drawSummary(canvas, whoIndex, summary.attempts, summary.sends, summary.warm, summary.train, summary.endure, summary.rest, summary.gained);
+  } else if (overlay == kOverlayClock) {
+    drawClock(canvas, whoIndex, year, month, day, hour, minute);
+  }
+  drawButtons(canvas, whoIndex, picking, pressed);
   canvas.pushSprite(0, 0);
 }
 
@@ -676,6 +856,16 @@ void beginTry() {
     return;
   }
   gAct = kActTry;
+  gActStart = millis();
+}
+
+void beginBoost() {
+  gAct = kActBoost;
+  gActStart = millis();
+}
+
+void beginRest() {
+  gAct = kActRest;
   gActStart = millis();
 }
 

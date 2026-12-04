@@ -1,9 +1,9 @@
 # climb-buddy
 Fun interactable game-like program meant to keep climbers accountable. M5Stack Core2 compatible.
 
-A tiny climbing pet for the M5Stack Core2. Pick one of four climbers. Each one lives in a painted place, at the size the art was drawn (nothing is scaled up). Log attempts and sends by tapping the screen. Happiness goes up, the mood changes, and a send makes that climber climb to a higher spot and cheer.
+A tiny climbing pet for the M5Stack Core2. Pick one of four climbers. Each one lives in a painted place, at the size the art was drawn (nothing is scaled up). Log attempts, sends, and the work around them. Happiness goes up, the mood changes, and a send makes that climber climb to a higher spot and cheer.
 
-The pictures are stored in the sketch, so no SD card is needed. The climber you picked is saved on the board. Happiness is not saved yet.
+The pictures are stored in the sketch, so no SD card is needed. The climber, the happiness number, and today's counts are saved on the board.
 
 ![The four places](sprites/previews/scenes.png)
 
@@ -51,10 +51,14 @@ The first time you turn the board on, it asks you to pick a climber. **PREV** an
 
 The top bar says **HAPPY**, then a meter and the number (0 to 100). The climber's name is on the right.
 
-- Tap the **left** half of the screen to log an attempt. Happiness goes up by 2. The climber does a small hop.
-- Tap the **right** half to log a send. Happiness goes up by 10. The climber climbs to the higher spot in their scene, cheers, then comes back.
-- Press and hold anywhere for about half a second to open the picker again. A hold does not also log a climb.
-- **ATTEMPT** and **SEND** are the two buttons along the bottom. They line up with the two halves of the screen.
+- Tap **ATTEMPT**, or the left half of the scene, to log an attempt. Happiness goes up by 2.
+- Tap **SEND**, or the right half of the scene, to log a send. Happiness goes up by 10. The climber climbs, cheers, then comes back.
+- Tap **LOG** for warm-up (+3), training (+5), endurance (+5), and rest (+4). Anything you log, including rest, protects that day from the daily drop. **End session** shows this session's counts and the happiness gained today. Tap the summary to close it. The session counts reset. The daily totals stay saved. **Done** closes the list.
+- Press and hold anywhere for about half a second to open the picker. A hold does not also press the button under your finger.
+
+The buttons can add at most 40 happiness in one day, and the meter never goes past 100. If a day ends with nothing logged, happiness drops by 10. Those two numbers live in `rewards.h`.
+
+The clock is the Core2's built-in clock. If it has never been set, the board asks you to set the date and time before the pet starts. Left side of a row goes down, right side goes up, then tap SAVE.
 
 Mood:
 
@@ -62,7 +66,7 @@ Mood:
 - **Okay** from 31 to 60. A calm idle: Dusty blinks, Kip walks the ledge, Craggy chalks up, Momo sits.
 - **Happy** above 60. They pace or bounce, hop on the beat, and a little heart pops up. The sky is the bright version.
 
-Turning the board off forgets the happiness number. It remembers the climber.
+Turning the board off keeps the climber, the happiness number, and today's counts. The session counts start over when you close the summary.
 
 ## The cast
 
@@ -77,7 +81,8 @@ The drawings Cameron approved live in `art/`.
 
 - `art/sprites/` is one 80x80 picture per pose, with a transparent background. Poses are `happy`, `happy_hop`, `okay`, `okay_alt`, `sad`, `sad_alt`, `send_climb`, and `send_cheer`.
 - `art/backgrounds/` is the 320x180 scene for `happy`, `okay`, and `sad`. On the device that picture sits between a 20 pixel status bar and a 40 pixel button bar. It is drawn at 1x. It is not scaled.
-- `art/pipeline/` and `art/HOW_THE_ART_WAS_MADE.md` describe how those PNGs were painted.
+- `art/ui/` is a 32x32 rock tile for each climber. The buttons, the log list, and the summary are painted with that tile. `tools/make_ui.py` draws the tiles. `tools/convert_art.py` calls it.
+- `art/pipeline/` and `art/HOW_THE_ART_WAS_MADE.md` describe how the character PNGs were painted.
 
 The sketch does not read the PNGs. `tools/convert_art.py` turns them into RGB565 arrays in `climb-buddy/generated/`. Transparent sprite pixels become magenta (`0xF81F`), and the sketch skips that color. Backgrounds are stored in flash and copied into the off-screen framebuffer each frame, so the screen does not flicker.
 
@@ -104,7 +109,4 @@ Each frame stays on screen for 125 milliseconds, then the next one in the list p
 
 ## Roadmap
 
-- Happiness slowly drops when you are not climbing.
-- Save happiness on the board. The climber you picked is already saved.
-- A screen for today's attempts and sends.
 - A 3D-printed case shaped like a climbing hold.
