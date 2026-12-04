@@ -1,7 +1,7 @@
 # climb-buddy
 Fun interactable game-like program meant to keep climbers accountable. M5Stack Core2 compatible.
 
-A tiny climbing pet for the M5Stack Core2. Pick one of four climbers. Each one lives in their own place and moves around in it. Log attempts and sends by tapping the screen. Happiness goes up, the mood changes, and a send makes that climber do something only they do.
+A tiny climbing pet for the M5Stack Core2. Pick one of four climbers. Each one lives in a painted place, at the size the art was drawn (nothing is scaled up). Log attempts and sends by tapping the screen. Happiness goes up, the mood changes, and a send makes that climber climb to a higher spot and cheer.
 
 The pictures are stored in the sketch, so no SD card is needed. The climber you picked is saved on the board. Happiness is not saved yet.
 
@@ -39,7 +39,7 @@ The Core2 product page has the same notes: [M5Stack Core2](https://docs.m5stack.
 ## Upload
 
 1. Plug the Core2 into the computer with the USB-C data cable.
-2. In the Arduino IDE, choose **File > Open** and open `climb-buddy/climb-buddy.ino`. The folder name matches the sketch name, which is what the IDE expects. The other files in that folder show up as tabs. That is normal.
+2. In the Arduino IDE, choose **File > Open** and open `climb-buddy/climb-buddy.ino`. The folder name matches the sketch name, which is what the IDE expects.
 3. Check **Tools > Board** is **M5Core2**, then pick the new port under **Tools > Port**.
 4. Click the Upload button (the arrow). The first compile takes a minute. When it finishes, the pet should show up on the screen.
 
@@ -47,76 +47,60 @@ If upload fails with a port error, close anything else that might be using the p
 
 ## How to use this version
 
-The first time you turn the board on, it asks you to pick a climber. **PREV** and **NEXT** walk through the cast. **PICK** saves that climber on the board. Next time you turn it on, the same climber is waiting.
+The first time you turn the board on, it asks you to pick a climber. **PREV** and **NEXT** walk through the cast. **PICK** saves that climber on the board.
 
-Happiness starts at 50 and cannot go above 100.
+The top bar says **HAPPY**, then a meter and the number (0 to 100). The climber's name is on the right.
 
-- Tap the **left** half of the screen to log an attempt. Happiness goes up by 2. The climber does a small try that does not stick.
-- Tap the **right** half to log a send. Happiness goes up by 10. The climber does their own send move, then the place loops so they can go again.
-- Press and hold anywhere on the scene for about half a second to open the picker again. A hold does not also log a climb.
-- **ATTEMPT** and **SEND** label the two halves, along the bottom.
+- Tap the **left** half of the screen to log an attempt. Happiness goes up by 2. The climber does a small hop.
+- Tap the **right** half to log a send. Happiness goes up by 10. The climber climbs to the higher spot in their scene, cheers, then comes back.
+- Press and hold anywhere for about half a second to open the picker again. A hold does not also log a climb.
+- **ATTEMPT** and **SEND** are the two buttons along the bottom. They line up with the two halves of the screen.
 
-Mood uses the same cutoffs as the first text-face version:
+Mood:
 
-- **Sad** at 30 or below. The climber slumps and mostly stays put. The sky is grey and it rains.
-- **Okay** from 31 to 60. A calm version of their idle move.
-- **Happy** above 60. The same move, faster, with a bigger bounce, and a sunnier sky.
+- **Sad** at 30 or below. The climber slumps on the grey version of their place, and it rains.
+- **Okay** from 31 to 60. A calm idle: Dusty blinks, Kip walks the ledge, Craggy chalks up, Momo sits.
+- **Happy** above 60. They pace or bounce, hop on the beat, and a little heart pops up. The sky is the bright version.
 
 Turning the board off forgets the happiness number. It remembers the climber.
 
 ## The cast
 
-- **Dusty** is a chalk-dusted gecko on a sandstone canyon wall. They scurry along a crack. A send races up to the next crack.
-- **Kip** is a mountain goat in a red helmet. They walk a ledge on a big face. An attempt is a hop that falls short. A send climbs to the next ledge.
-- **Crag** is a little boulder with a blue chalk bag, at a forest bouldering spot. They waddle on the crash pad. A send tops out on the mossy boulder.
-- **Momo** is a monkey in an orange headband, on a limestone tower in the trees. They swing between vines. A send swings up to a higher branch.
+- **Dusty**, a chalk-dusted gecko, stands on the canyon floor. A send scrambles up the rock to a higher hold.
+- **Kip**, a goat in a red helmet, stands on a mountain ledge. A send climbs to the ledge above.
+- **Craggy**, a boulder with a chalk bag, waits by the crash pad. A send tops out on the mossy boulder.
+- **Momo**, a monkey in an orange headband, stands on a jungle branch. A send climbs to the higher branch.
 
-## Adding a character
+## The art
 
-Two pieces make a climber: the drawing, and the scene.
+The drawings Cameron approved live in `art/`.
 
-The drawing is a Piskel C file. The scene is a normal tab, like `kip_scene.h`, full of rectangles and the movement rules. You can change a sky color or a ledge by editing the scene tab. You do not have to touch the long lists of numbers unless you are replacing the drawing.
+- `art/sprites/` is one 80x80 picture per pose, with a transparent background. Poses are `happy`, `happy_hop`, `okay`, `okay_alt`, `sad`, `sad_alt`, `send_climb`, and `send_cheer`.
+- `art/backgrounds/` is the 320x180 scene for `happy`, `okay`, and `sad`. On the device that picture sits between a 20 pixel status bar and a 40 pixel button bar. It is drawn at 1x. It is not scaled.
+- `art/pipeline/` and `art/HOW_THE_ART_WAS_MADE.md` describe how those PNGs were painted.
 
-### Drawing in Piskel
+The sketch does not read the PNGs. `tools/convert_art.py` turns them into RGB565 arrays in `climb-buddy/generated/`. Transparent sprite pixels become magenta (`0xF81F`), and the sketch skips that color. Backgrounds are stored in flash and copied into the off-screen framebuffer each frame, so the screen does not flicker.
 
-Piskel is free and runs in the browser: [piskelapp.com](https://www.piskelapp.com).
+Stand, walk, and climb positions for all four climbers are in `climb-buddy/layout.h`. That is the file to edit when a new background moves a ledge, a branch, or Craggy's crash pad. Then run the converter again.
 
-1. Create a sprite and set the size to **32 by 32**.
-2. Draw **8 frames**, in this order:
-   1. sad
-   2. sad, eyes closed
-   3. okay
-   4. okay, eyes closed
-   5. happy
-   6. happy, eyes closed
-   7. celebrate (the send pose)
-   8. celebrate, second frame
-3. Leave the checkerboard background empty. If you fill it with white, the climber will have a white box around them.
-4. Use the pencil. Soft brushes make extra colors and fuzzy edges.
-5. Click the sprite name at the top of Piskel (it may say New Piskel) and name it `Dusty`, `Kip`, `Crag`, or `Momo`. The export uses that name. `Dusty` and `dusty` both work.
-6. Open **Export** on the right, choose the **Others** tab, and download the **C file**. Piskel always exports this at 1x, which is what we want.
-7. The download is named something like `dusty.c`. Rename it to `dusty.h` and use it to replace `climb-buddy/dusty.h`. Do not also leave the `.c` file in the `climb-buddy` folder. Arduino would compile that extra copy on its own, and the sketch would not see it, because Piskel marks the data `static`.
-
-The sketch checks the size when it compiles. If the sprite is not 32 by 32, or does not have 8 frames, the error points back here.
-
-Layers are fine while you draw. The C file flattens them.
-
-### A PNG instead of a C file
-
-If you already have a PNG strip (8 frames of 32x32, left to right, top to bottom), this writes the same kind of file Piskel would:
+After you change a PNG or `layout.h`, from the repo folder run:
 
 ```bash
 pip install pillow
-python3 tools/png_to_sprite.py sprites/dusty.png Dusty climb-buddy/dusty.h
+python3 tools/convert_art.py
 ```
 
-Transparent pixels stay transparent. The script does not smooth the art.
+Then upload the sketch again.
 
-### Changing the scene
+## Adding frames
 
-Open the matching tab, for example `kip_scene.h`. The comment at the top says what the idle, attempt, and send do. Colors are normal red, green, and blue numbers passed to `rgb565`. Movement uses `walkX`, `hopUp`, and `climbFeet` from `scene.h`.
+The pose swaps are a bit stiff because each pose is a single picture. The playback code already walks a list of frames, so more drawings can be dropped in without changing `play.h`.
 
-To add a fifth climber, copy one scene tab, include it from `climb-buddy.ino`, add a line to `kCharacters` in `characters.h`, and add them to the two `if` chains in the sketch (`drawWorld` and `notifyClimb`).
+1. Export the new frame as an 80x80 PNG with a transparent background. PixelLab frames work if you crop or scale them to that size first.
+2. Name it with the next number. `art/sprites/gecko_happy.png` is frame 0. The next one is `art/sprites/gecko_happy_1.png`, then `gecko_happy_2.png`, and so on. The same pattern works for every pose (`happy_hop`, `okay`, `okay_alt`, `sad`, `sad_alt`, `send_climb`, `send_cheer`) and every animal (`gecko`, `goat`, `boulder`, `monkey`).
+3. Run `python3 tools/convert_art.py` and upload.
+
+Each frame stays on screen for 125 milliseconds, then the next one in the list plays. The count updates itself. You do not edit the generated headers, and you do not have to touch the movement code.
 
 ## Roadmap
 
