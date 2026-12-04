@@ -335,13 +335,14 @@ def paint_select(info=None):
     for animal, name, center in zip(animals, names, centers):
         paste_feet(image, select_sprite(animal), center, 186)
         label_x = center - 35
-        lime_frame(image, label_x, 192, 70, 18, fill)
+        lime_frame(image, label_x, 192, 70, 23, fill)
         pen = ImageDraw.Draw(image)
-        px_text(pen, label_x + (70 - len(name) * 8) // 2, 197, name, PIXEL, PAPER)
-    lime_frame(image, 70, 6, 180, 20, fill)
+        # Inner box is 5px in, 13px tall. Cap is 7px, so the ink starts 3px down.
+        px_text(pen, label_x + 5 + (60 - len(name) * 8) // 2, 192 + 5 + (13 - 7) // 2, name, PIXEL, PAPER)
+    lime_frame(image, 70, 6, 180, 23, fill)
     pen = ImageDraw.Draw(image)
     title = "CHOOSE CLIMBER"
-    px_text(pen, 70 + (180 - len(title) * 8) // 2, 12, title, PIXEL, GOLD)
+    px_text(pen, 70 + 5 + (170 - len(title) * 8) // 2, 6 + 5 + (13 - 7) // 2, title, PIXEL, GOLD)
     if info is None:
         return image.convert("RGB")
     dim = Image.blend(image, Image.new("RGB", image.size, (0, 0, 0)), 130 / 255)
@@ -350,22 +351,48 @@ def paint_select(info=None):
     lime_frame(image, 30, 28, 259, 185, fill)
     paste_feet(image, select_sprite(info), 160, 116)
     pen = ImageDraw.Draw(image)
+    mid = 30 + 259 // 2
     name = names[index]
-    px_text(pen, 160 - len(name) * 4, 126, name, PIXEL, GOLD)
+    px_text(pen, mid - len(name) * 4, 126, name, PIXEL, GOLD)
     kind = kinds[index]
-    px_text(pen, 160 - len(kind) * 4, 138, kind, PIXEL, (200, 190, 170))
+    px_text(pen, mid - len(kind) * 4, 138, kind, PIXEL, (200, 190, 170))
     blurbs = json.loads((ART / "select" / "blurbs.json").read_text())
     lines = blurbs[{"gecko": "dusty", "goat": "kip", "boulder": "craggy", "monkey": "momo"}[info]]
     text_y = 154
     for line in lines:
-        px_text(pen, 160 - len(line) * 4, text_y, line, PIXEL, PAPER)
+        px_text(pen, mid - len(line) * 4, text_y, line, PIXEL, PAPER)
         text_y += 11
-    lime_frame(image, 44, 182, 104, 22, fill)
-    lime_frame(image, 172, 182, 104, 22, (32, 48, 34))
+    lime_frame(image, 44, 181, 104, 24, fill)
+    lime_frame(image, 172, 181, 104, 24, (32, 48, 34))
     pen = ImageDraw.Draw(image)
-    px_text(pen, 44 + (104 - 32) // 2, 189, "BACK", PIXEL, PAPER)
-    px_text(pen, 172 + (104 - 56) // 2, 189, "CONFIRM", PIXEL, (170, 230, 160))
+    px_text(pen, 44 + 5 + (94 - 32) // 2, 181 + 5 + (14 - 7) // 2, "BACK", PIXEL, PAPER)
+    px_text(pen, 172 + 5 + (94 - 56) // 2, 181 + 5 + (14 - 7) // 2, "CONFIRM", PIXEL, (170, 230, 160))
     return image.convert("RGB")
+
+
+def paint_log(base, theme):
+    image = base.copy()
+    stone_frame(image, theme, "panel", 16, 20, 288, 180, FILLS[theme])
+    pen = ImageDraw.Draw(image)
+    px_text(pen, 34, 33, "Log", PIXEL2, GOLD)
+    menu = ["Warm-up", "Training", "Endurance", "Rest", "End session", "Done"]
+    for i, item in enumerate(menu):
+        px_text(pen, 34, 46 + i * 24 + (24 - 7) // 2, item, PIXEL, PAPER)
+    return image
+
+
+def paint_summary(base, theme):
+    image = base.copy()
+    stone_frame(image, theme, "panel", 16, 20, 288, 180, FILLS[theme])
+    pen = ImageDraw.Draw(image)
+    px_text(pen, 34, 33, "Session", PIXEL2, GOLD)
+    lines = ["Attempts  4", "Sends  2", "Warm-ups  1", "Training  1", "Endurance  0", "Rest  1"]
+    for i, item in enumerate(lines):
+        px_text(pen, 34, 50 + i * 16 + (16 - 7) // 2, item, PIXEL, PAPER)
+    px_text(pen, 34, 146 + (16 - 7) // 2, "Today +24", PIXEL, GOLD)
+    px_text(pen, 34, 166, "SEP 30 2026  3:05 PM", PIXEL, PAPER)
+    px_text(pen, 34, 178, "Tap to close", PIXEL, GOLD)
+    return image
 
 
 def paint_clock(base, theme, name):
@@ -398,7 +425,7 @@ def paint_clock(base, theme, name):
         pen = ImageDraw.Draw(clock)
         px_text(pen, cx + 16, cy + 16, "-", PIXEL, PAPER)
         px_text(pen, cx + 90 + 16, cy + 16, "+", PIXEL, PAPER)
-        for text, top, fill in ((labels[i], cy + 10, GOLD), (values[i], cy + 22, PAPER)):
+        for text, top, fill in ((labels[i], cy + 11, GOLD), (values[i], cy + 22, PAPER)):
             tw = len(text) * 8
             px_text(pen, cx + 40 + (50 - tw) // 2, top, text, PIXEL, fill)
     stone_frame(clock, theme, "btn", 26, 150, 268, 40, FILLS[theme])
@@ -704,31 +731,17 @@ def main():
     print("wrote", path)
 
     # Log menu and session summary, one per rock theme, over the happy scene.
-    menu = ["Warm-up", "Training", "Endurance", "Rest", "End session", "Done"]
-    summary_lines = ["Attempts  4", "Sends  2", "Warm-ups  1", "Training  1", "Endurance  0", "Rest  1"]
     bars = Image.new("RGB", (W * 3, 40 * 4 * 3), (16, 18, 24))
     for index, (who, row) in enumerate(zip(CAST, stills)):
         theme = PREFIX[who[0]]
-        base = row[2].copy()
-        stone_frame(base, theme, "panel", 16, 20, 288, 180, FILLS[theme])
-        pen = ImageDraw.Draw(base)
-        px_text(pen, 34, 30, "Log", PIXEL2, GOLD)
-        for i, item in enumerate(menu):
-            px_text(pen, 34, 54 + i * 24, item, PIXEL, PAPER)
+        log = paint_log(row[2], theme)
         log_path = OUT / ("%s-log.png" % theme)
-        base.save(log_path)
+        log.save(log_path)
         print("wrote", log_path)
 
-        base = row[2].copy()
-        stone_frame(base, theme, "panel", 16, 20, 288, 180, FILLS[theme])
-        pen = ImageDraw.Draw(base)
-        px_text(pen, 34, 30, "Session", PIXEL2, GOLD)
-        for i, item in enumerate(summary_lines):
-            px_text(pen, 34, 50 + i * 16, item, PIXEL, PAPER)
-        px_text(pen, 34, 50 + 6 * 16 + 2, "Today +24", PIXEL, GOLD)
-        px_text(pen, 34, 20 + 180 - 10 - 14, "Tap to close", PIXEL, GOLD)
+        summary = paint_summary(row[2], theme)
         sum_path = OUT / ("%s-summary.png" % theme)
-        base.save(sum_path)
+        summary.save(sum_path)
         print("wrote", sum_path)
 
         clock = paint_clock(row[2], theme, who[1])

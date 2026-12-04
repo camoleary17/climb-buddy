@@ -158,6 +158,10 @@ void drawRain(M5Canvas &canvas, uint32_t now) {
   }
 }
 
+// Press Start 2P caps are 7px tall and sit in the top of an 8px cell.
+// `top` is the top of that ink, not the baseline. The baseline is 8px below it.
+const int kCapPx = 7;
+
 void drawPx(M5Canvas &canvas, int x, int top, const char *text, int scale, uint16_t color) {
   canvas.setFont(&PressStart2P);
   canvas.setTextSize(scale);
@@ -176,6 +180,20 @@ int pxWidth(M5Canvas &canvas, const char *text, int scale) {
   return canvas.textWidth(text);
 }
 
+int inkTopIn(int boxY, int boxH, int scale) {
+  return boxY + (boxH - kCapPx * scale) / 2;
+}
+
+// Center the visible cap in the box. The box is the inner area, inside the rock border.
+void drawCenteredText(M5Canvas &canvas, int x, int y, int w, int h, const char *text, int scale, uint16_t color) {
+  int width = pxWidth(canvas, text, scale);
+  drawPx(canvas, x + (w - width) / 2, inkTopIn(y, h, scale), text, scale, color);
+}
+
+void drawLeftText(M5Canvas &canvas, int x, int y, int h, const char *text, int scale, uint16_t color) {
+  drawPx(canvas, x, inkTopIn(y, h, scale), text, scale, color);
+}
+
 const char *monthName(int month) {
   if (month < 1 || month > 12) {
     return "???";
@@ -192,14 +210,10 @@ void formatWhenFull(char *buf, size_t n, int year, int month, int day, int hour,
   snprintf(buf, n, "%s %d %d  %d:%02d %s", monthName(month), day, year, hourTo12(hour), minute, hourIsPm(hour) ? "PM" : "AM");
 }
 
-void drawCentered(M5Canvas &canvas, int left, int right, int top, const char *text, uint16_t color) {
-  int width = pxWidth(canvas, text, 1);
-  drawPx(canvas, left + (right - left - width) / 2, top, text, 1, color);
-}
-
 void drawStatus(M5Canvas &canvas, const Character &who, int happiness, int month, int day, int hour, int minute) {
   canvas.fillRect(0, 0, kScreenW, kSceneTop, kInk);
-  drawPx(canvas, 4, 6, "HAPPY", 1, kPaper);
+  int textY = inkTopIn(0, kSceneTop, 1);
+  drawPx(canvas, 4, textY, "HAPPY", 1, kPaper);
 
   // Narrower than before so the date and 12-hour clock fit before the name.
   const int barX = 48;
@@ -218,7 +232,7 @@ void drawStatus(M5Canvas &canvas, const Character &who, int happiness, int month
   char number[8];
   snprintf(number, sizeof(number), "%d", happiness);
   int numX = barX + barW + 4;
-  drawPx(canvas, numX, 6, number, 1, kPaper);
+  drawPx(canvas, numX, textY, number, 1, kPaper);
 
   int nameWidth = pxWidth(canvas, who.name, 1);
   int nameX = kScreenW - 4 - nameWidth;
@@ -226,9 +240,9 @@ void drawStatus(M5Canvas &canvas, const Character &who, int happiness, int month
   formatWhen(when, sizeof(when), month, day, hour, minute);
   int whenX = nameX - 6 - pxWidth(canvas, when, 1);
   if (whenX > numX + pxWidth(canvas, number, 1) + 2) {
-    drawPx(canvas, whenX, 6, when, 1, kPaper);
+    drawPx(canvas, whenX, textY, when, 1, kPaper);
   }
-  drawPx(canvas, nameX, 6, who.name, 1, kName);
+  drawPx(canvas, nameX, textY, who.name, 1, kName);
 }
 
 struct RockStrips {
@@ -344,10 +358,8 @@ void drawFill(M5Canvas &canvas, int theme, int x, int y, int w, int h, int frame
 void drawRockButton(M5Canvas &canvas, int theme, int x, int y, int w, int h, const char *label, bool pressed) {
   drawFill(canvas, theme, x, y, w, h, kBtnSlice, pressed);
   drawFrame(canvas, theme, false, x, y, w, h);
-  int textWidth = pxWidth(canvas, label, 1);
-  int textX = x + (w - textWidth) / 2;
-  int textTop = y + (h - 8) / 2 + (pressed ? 1 : 0);
-  drawPx(canvas, textX, textTop, label, 1, pressed ? kName : kPaper);
+  int nudge = pressed ? 1 : 0;
+  drawCenteredText(canvas, x + kBtnSlice, y + kBtnSlice + nudge, w - 2 * kBtnSlice, h - 2 * kBtnSlice, label, 1, pressed ? kName : kPaper);
 }
 
 void drawButtons(M5Canvas &canvas, int theme, bool picking, int pressed) {
@@ -378,35 +390,35 @@ void drawLogMenu(M5Canvas &canvas, int theme) {
   const char *items[] = {"Warm-up", "Training", "Endurance", "Rest", "End session", "Done"};
   drawPanel(canvas, theme, kPanelX, kPanelY, kPanelW, kPanelH);
   int x = kPanelX + kPanelSlice + 8;
-  int y = kPanelY + kPanelSlice;
-  drawPx(canvas, x, y, "Log", 2, kName);
+  int innerY = kPanelY + kPanelSlice;
+  drawPx(canvas, x, innerY + 3, "Log", 2, kName);
+  int listY = innerY + 16;
   for (int i = 0; i < kLogRows; i++) {
-    int rowY = y + kLogTitleH + i * kLogRowH;
-    int textTop = rowY + (kLogRowH - 8) / 2;
-    drawPx(canvas, x, textTop, items[i], 1, kPaper);
+    drawLeftText(canvas, x, listY + i * kLogRowH, kLogRowH, items[i], 1, kPaper);
   }
 }
 
 void drawSummary(M5Canvas &canvas, int theme, int attempts, int sends, int warm, int train, int endure, int rest, int gained, int year, int month, int day, int hour, int minute) {
   drawPanel(canvas, theme, kPanelX, kPanelY, kPanelW, kPanelH);
   int x = kPanelX + kPanelSlice + 8;
-  int y = kPanelY + kPanelSlice;
-  drawPx(canvas, x, y, "Session", 2, kName);
+  int innerY = kPanelY + kPanelSlice;
+  drawPx(canvas, x, innerY + 3, "Session", 2, kName);
   const char *labels[] = {"Attempts", "Sends", "Warm-ups", "Training", "Endurance", "Rest"};
   int values[] = {attempts, sends, warm, train, endure, rest};
-  char line[40];
-  int row = y + kLogTitleH + 4;
+  char line[48];
+  int row = innerY + 20;
   for (int i = 0; i < 6; i++) {
     snprintf(line, sizeof(line), "%s  %d", labels[i], values[i]);
-    drawPx(canvas, x, row, line, 1, kPaper);
+    drawLeftText(canvas, x, row, 16, line, 1, kPaper);
     row += 16;
   }
   snprintf(line, sizeof(line), "Today +%d", gained);
-  drawPx(canvas, x, row + 2, line, 1, kName);
-  int closeY = kPanelY + kPanelH - kPanelSlice - 14;
+  drawLeftText(canvas, x, row, 16, line, 1, kName);
+  // Cap top. A descender lands 8px lower, and 4px of the inner panel stay clear.
+  int foot = kPanelY + kPanelH - kPanelSlice - 12;
   formatWhenFull(line, sizeof(line), year, month, day, hour, minute);
-  drawPx(canvas, x, closeY - 16, line, 1, kPaper);
-  drawPx(canvas, x, closeY, "Tap to close", 1, kName);
+  drawPx(canvas, x, foot - 12, line, 1, kPaper);
+  drawPx(canvas, x, foot, "Tap to close", 1, kName);
 }
 
 void clockCell(int index, int &x, int &y) {
@@ -480,8 +492,11 @@ void drawClock(M5Canvas &canvas, int theme, int year, int month, int day, int ho
     } else {
       snprintf(value, sizeof(value), "%d", year);
     }
-    drawCentered(canvas, cx + kClockBtn, plus, cy + 10, labels[i], kName);
-    drawCentered(canvas, cx + kClockBtn, plus, cy + 22, value, kPaper);
+    int zoneX = cx + kClockBtn;
+    int zoneW = kClockColW - 2 * kClockBtn;
+    int stack = cy + (kClockBtn - (kCapPx + 4 + kCapPx)) / 2;
+    drawCenteredText(canvas, zoneX, stack, zoneW, kCapPx, labels[i], 1, kName);
+    drawCenteredText(canvas, zoneX, stack + kCapPx + 4, zoneW, kCapPx, value, 1, kPaper);
   }
   int sx, sy, sw, sh;
   clockSaveRect(sx, sy, sw, sh);
@@ -1066,7 +1081,15 @@ const int kSelectXs[4] = {40, 120, 200, 280};
 const int kSelectFeet = 186;
 const int kSelectLabelY = 192;
 const int kSelectLabelW = 70;
-const int kSelectLabelH = 18;
+// 5px border on each side, 7px cap, 3px padding above and below.
+const int kSelectLabelH = 23;
+const int kSelectTitleX = 70;
+const int kSelectTitleY = 6;
+const int kSelectTitleW = 180;
+const int kSelectTitleH = 23;
+const int kInfoBtnY = 181;
+const int kInfoBtnH = 24;
+const int kInfoBtnW = 104;
 const char *kSelectNames[4] = {"DUSTY", "KIP", "CRAGGY", "MOMO"};
 const char *kSelectKinds[4] = {"THE GECKO", "THE GOAT", "THE BOULDER", "THE MONKEY"};
 const uint16_t kKindInk = rgb565(200, 190, 170);
@@ -1133,13 +1156,13 @@ int selectAt(int x, int y) {
 
 // 1 is BACK, 2 is CONFIRM.
 int selectInfoAt(int x, int y) {
-  if (y < 182 || y >= 204) {
+  if (y < kInfoBtnY || y >= kInfoBtnY + kInfoBtnH) {
     return 0;
   }
-  if (x >= 44 && x < 148) {
+  if (x >= 44 && x < 44 + kInfoBtnW) {
     return 1;
   }
-  if (x >= 172 && x < 276) {
+  if (x >= 172 && x < 172 + kInfoBtnW) {
     return 2;
   }
   return 0;
@@ -1149,16 +1172,16 @@ void drawSelectInfo(M5Canvas &canvas, int index, bool hop) {
   drawLimeBox(canvas, 30, 28, 259, 185, limestone_fill);
   int feet = hop ? 114 : 116;
   blitSprite(canvas, selectPixels(index, hop), 120, feet - kSpriteH, false);
-  int nameW = pxWidth(canvas, kSelectNames[index], 1);
-  drawPx(canvas, 160 - nameW / 2, 126, kSelectNames[index], 1, kName);
-  int kindW = pxWidth(canvas, kSelectKinds[index], 1);
-  drawPx(canvas, 160 - kindW / 2, 138, kSelectKinds[index], 1, kKindInk);
-  int textY = drawFitLine(canvas, 160, 154, 240, kSelectBlurbs[index][0], kPaper);
-  drawFitLine(canvas, 160, textY, 240, kSelectBlurbs[index][1], kPaper);
-  drawLimeBox(canvas, 44, 182, 104, 22, limestone_fill);
-  drawLimeBox(canvas, 172, 182, 104, 22, limestone_confirm);
-  drawCentered(canvas, 44, 148, 189, "BACK", kPaper);
-  drawCentered(canvas, 172, 276, 189, "CONFIRM", kConfirmInk);
+  int innerX = 30 + kLimeSlice;
+  int innerW = 259 - 2 * kLimeSlice;
+  drawCenteredText(canvas, innerX, 126, innerW, kCapPx, kSelectNames[index], 1, kName);
+  drawCenteredText(canvas, innerX, 138, innerW, kCapPx, kSelectKinds[index], 1, kKindInk);
+  int textY = drawFitLine(canvas, 30 + 259 / 2, 154, innerW - 6, kSelectBlurbs[index][0], kPaper);
+  drawFitLine(canvas, 30 + 259 / 2, textY, innerW - 6, kSelectBlurbs[index][1], kPaper);
+  drawLimeBox(canvas, 44, kInfoBtnY, kInfoBtnW, kInfoBtnH, limestone_fill);
+  drawLimeBox(canvas, 172, kInfoBtnY, kInfoBtnW, kInfoBtnH, limestone_confirm);
+  drawCenteredText(canvas, 44 + kLimeSlice, kInfoBtnY + kLimeSlice, kInfoBtnW - 2 * kLimeSlice, kInfoBtnH - 2 * kLimeSlice, "BACK", 1, kPaper);
+  drawCenteredText(canvas, 172 + kLimeSlice, kInfoBtnY + kLimeSlice, kInfoBtnW - 2 * kLimeSlice, kInfoBtnH - 2 * kLimeSlice, "CONFIRM", 1, kConfirmInk);
 }
 
 void drawSelect(M5Canvas &canvas, uint32_t now, int infoIndex) {
@@ -1173,11 +1196,10 @@ void drawSelect(M5Canvas &canvas, uint32_t now, int infoIndex) {
     blitSprite(canvas, selectPixels(i, hop), x - kSpriteW / 2, kSelectFeet - bob - kSpriteH, false);
     int labelX = x - kSelectLabelW / 2;
     drawLimeBox(canvas, labelX, kSelectLabelY, kSelectLabelW, kSelectLabelH, limestone_fill);
-    int textW = pxWidth(canvas, kSelectNames[i], 1);
-    drawPx(canvas, labelX + (kSelectLabelW - textW) / 2, kSelectLabelY + 5, kSelectNames[i], 1, kPaper);
+    drawCenteredText(canvas, labelX + kLimeSlice, kSelectLabelY + kLimeSlice, kSelectLabelW - 2 * kLimeSlice, kSelectLabelH - 2 * kLimeSlice, kSelectNames[i], 1, kPaper);
   }
-  drawLimeBox(canvas, 70, 6, 180, 20, limestone_fill);
-  drawCentered(canvas, 70, 250, 12, "CHOOSE CLIMBER", kName);
+  drawLimeBox(canvas, kSelectTitleX, kSelectTitleY, kSelectTitleW, kSelectTitleH, limestone_fill);
+  drawCenteredText(canvas, kSelectTitleX + kLimeSlice, kSelectTitleY + kLimeSlice, kSelectTitleW - 2 * kLimeSlice, kSelectTitleH - 2 * kLimeSlice, "CHOOSE CLIMBER", 1, kName);
   if (infoIndex >= 0) {
     canvas.fillRectAlpha(0, 0, kScreenW, kScreenH, 130, rgb565(0, 0, 0));
     drawSelectInfo(canvas, infoIndex, hop);
