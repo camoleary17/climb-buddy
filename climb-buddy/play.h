@@ -7,6 +7,7 @@
 #include <math.h>
 #include <M5Unified.h>
 #include "characters.h"
+#include "day.h"
 #include "generated/ui_art.h"
 #include "generated/press_start_2p.h"
 
@@ -40,9 +41,19 @@ const int kPanelH = 180;
 const int kLogTitleH = 16;
 const int kLogRowH = 24;
 const int kLogRows = 6;
-const int kClockTitleH = 16;
-const int kClockRowH = 24;
-const int kClockFields = 5;
+// Set-clock screen. Six fields in two columns, each with a 40px - and +.
+// Left column is the time, right column is the date. SAVE sits under them.
+// Control ids: 1..6 are minus, 7..12 are plus, kClockSave is the save button.
+const int kClockRows = 3;
+const int kClockBtn = 40;
+const int kClockGap = 8;
+const int kClockColW = 130;
+const int kClockSave = 13;
+
+const char *kMonthNames[] = {
+  "JAN", "FEB", "MAR", "APR", "MAY", "JUN",
+  "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"
+};
 
 int gAct = kActIdle;
 uint32_t gActStart = 0;
@@ -162,28 +173,59 @@ int pxWidth(M5Canvas &canvas, const char *text, int scale) {
   return canvas.textWidth(text);
 }
 
-void drawStatus(M5Canvas &canvas, const Character &who, int happiness) {
+const char *monthName(int month) {
+  if (month < 1 || month > 12) {
+    return "???";
+  }
+  return kMonthNames[month - 1];
+}
+
+// "DEC 4 3:05 PM". Year is left off so this fits the status bar.
+void formatWhen(char *buf, size_t n, int month, int day, int hour, int minute) {
+  snprintf(buf, n, "%s %d %d:%02d %s", monthName(month), day, hourTo12(hour), minute, hourIsPm(hour) ? "PM" : "AM");
+}
+
+void formatWhenFull(char *buf, size_t n, int year, int month, int day, int hour, int minute) {
+  snprintf(buf, n, "%s %d %d  %d:%02d %s", monthName(month), day, year, hourTo12(hour), minute, hourIsPm(hour) ? "PM" : "AM");
+}
+
+void drawCentered(M5Canvas &canvas, int left, int right, int top, const char *text, uint16_t color) {
+  int width = pxWidth(canvas, text, 1);
+  drawPx(canvas, left + (right - left - width) / 2, top, text, 1, color);
+}
+
+void drawStatus(M5Canvas &canvas, const Character &who, int happiness, int month, int day, int hour, int minute) {
   canvas.fillRect(0, 0, kScreenW, kSceneTop, kInk);
   drawPx(canvas, 4, 6, "HAPPY", 1, kPaper);
 
-  int barX = 48;
-  canvas.fillRect(barX, 6, 70, 8, kTrack);
+  // Narrower than before so the date and 12-hour clock fit before the name.
+  const int barX = 48;
+  const int barW = 46;
+  canvas.fillRect(barX, 6, barW, 8, kTrack);
   uint16_t fill = rgb565(110, 140, 200);
   if (happiness >= 60) {
     fill = rgb565(232, 72, 96);
   } else if (happiness >= 35) {
     fill = rgb565(240, 180, 60);
   }
-  int width = (68 * happiness) / 100;
+  int width = ((barW - 2) * happiness) / 100;
   if (width > 0) {
     canvas.fillRect(barX + 1, 7, width, 6, fill);
   }
   char number[8];
   snprintf(number, sizeof(number), "%d", happiness);
-  drawPx(canvas, barX + 74, 6, number, 1, kPaper);
+  int numX = barX + barW + 4;
+  drawPx(canvas, numX, 6, number, 1, kPaper);
 
   int nameWidth = pxWidth(canvas, who.name, 1);
-  drawPx(canvas, kScreenW - 4 - nameWidth, 6, who.name, 1, kName);
+  int nameX = kScreenW - 4 - nameWidth;
+  char when[24];
+  formatWhen(when, sizeof(when), month, day, hour, minute);
+  int whenX = nameX - 6 - pxWidth(canvas, when, 1);
+  if (whenX > numX + pxWidth(canvas, number, 1) + 2) {
+    drawPx(canvas, whenX, 6, when, 1, kPaper);
+  }
+  drawPx(canvas, nameX, 6, who.name, 1, kName);
 }
 
 struct RockStrips {
@@ -330,7 +372,7 @@ void drawLogMenu(M5Canvas &canvas, int theme) {
   }
 }
 
-void drawSummary(M5Canvas &canvas, int theme, int attempts, int sends, int warm, int train, int endure, int rest, int gained) {
+void drawSummary(M5Canvas &canvas, int theme, int attempts, int sends, int warm, int train, int endure, int rest, int gained, int year, int month, int day, int hour, int minute) {
   drawPanel(canvas, theme, kPanelX, kPanelY, kPanelW, kPanelH);
   int x = kPanelX + kPanelSlice + 8;
   int y = kPanelY + kPanelSlice;
@@ -347,7 +389,48 @@ void drawSummary(M5Canvas &canvas, int theme, int attempts, int sends, int warm,
   snprintf(line, sizeof(line), "Today +%d", gained);
   drawPx(canvas, x, row + 2, line, 1, kName);
   int closeY = kPanelY + kPanelH - kPanelSlice - 14;
+  formatWhenFull(line, sizeof(line), year, month, day, hour, minute);
+  drawPx(canvas, x, closeY - 16, line, 1, kPaper);
   drawPx(canvas, x, closeY, "Tap to close", 1, kName);
+}
+
+void clockCell(int index, int &x, int &y) {
+  int col = index / kClockRows;
+  int row = index % kClockRows;
+  x = kPanelX + kPanelSlice + col * (kClockColW + kClockGap);
+  y = kPanelY + kPanelSlice + row * kClockBtn;
+}
+
+void clockSaveRect(int &x, int &y, int &w, int &h) {
+  x = kPanelX + kPanelSlice;
+  y = kPanelY + kPanelSlice + kClockRows * kClockBtn;
+  w = kPanelW - 2 * kPanelSlice;
+  h = kPanelH - 2 * kPanelSlice - kClockRows * kClockBtn;
+}
+
+// 0 is a miss. 1..6 step that field down, 7..12 step it up, kClockSave saves.
+int clockControlAt(int x, int y) {
+  for (int i = 0; i < 6; i++) {
+    int cx, cy;
+    clockCell(i, cx, cy);
+    if (y < cy || y >= cy + kClockBtn) {
+      continue;
+    }
+    // The drawn buttons are 40px. The rest of the row counts too, so a
+    // tap on the label still hits minus (left) or plus (right).
+    if (x >= cx && x < cx + kClockColW / 2) {
+      return i + 1;
+    }
+    if (x >= cx + kClockColW / 2 && x < cx + kClockColW) {
+      return i + 7;
+    }
+  }
+  int sx, sy, sw, sh;
+  clockSaveRect(sx, sy, sw, sh);
+  if (x >= sx && y >= sy && x < sx + sw && y < sy + sh) {
+    return kClockSave;
+  }
+  return 0;
 }
 
 void drawZzz(M5Canvas &canvas, int x, int y, uint32_t now) {
@@ -357,23 +440,35 @@ void drawZzz(M5Canvas &canvas, int x, int y, uint32_t now) {
   drawPx(canvas, x + 20, y - 20 - bob, "Z", 1, kPaper);
 }
 
-void drawClock(M5Canvas &canvas, int theme, int year, int month, int day, int hour, int minute) {
+void drawClock(M5Canvas &canvas, int theme, int year, int month, int day, int hour, int minute, int down) {
   drawPanel(canvas, theme, kPanelX, kPanelY, kPanelW, kPanelH);
-  int x = kPanelX + kPanelSlice + 8;
-  int y = kPanelY + kPanelSlice;
-  drawPx(canvas, x, y, "Set clock", 2, kName);
-  int values[] = {year, month, day, hour, minute};
-  const char *names[] = {"Year", "Month", "Day", "Hour", "Min"};
-  char line[24];
-  for (int i = 0; i < kClockFields; i++) {
-    int rowY = y + kClockTitleH + i * kClockRowH;
-    int textTop = rowY + (kClockRowH - 8) / 2;
-    snprintf(line, sizeof(line), "%s  %d", names[i], values[i]);
-    drawPx(canvas, x, textTop, line, 1, kPaper);
+  const char *labels[] = {"HOUR", "MIN", "AM/PM", "MONTH", "DAY", "YEAR"};
+  char value[8];
+  for (int i = 0; i < 6; i++) {
+    int cx, cy;
+    clockCell(i, cx, cy);
+    int plus = cx + kClockColW - kClockBtn;
+    drawRockButton(canvas, theme, cx, cy, kClockBtn, kClockBtn, "-", down == i + 1);
+    drawRockButton(canvas, theme, plus, cy, kClockBtn, kClockBtn, "+", down == i + 7);
+    if (i == 0) {
+      snprintf(value, sizeof(value), "%d", hourTo12(hour));
+    } else if (i == 1) {
+      snprintf(value, sizeof(value), "%02d", minute);
+    } else if (i == 2) {
+      snprintf(value, sizeof(value), "%s", hourIsPm(hour) ? "PM" : "AM");
+    } else if (i == 3) {
+      snprintf(value, sizeof(value), "%s", monthName(month));
+    } else if (i == 4) {
+      snprintf(value, sizeof(value), "%d", day);
+    } else {
+      snprintf(value, sizeof(value), "%d", year);
+    }
+    drawCentered(canvas, cx + kClockBtn, plus, cy + 10, labels[i], kName);
+    drawCentered(canvas, cx + kClockBtn, plus, cy + 22, value, kPaper);
   }
-  int saveY = y + kClockTitleH + kClockFields * kClockRowH;
-  int textTop = saveY + (kClockRowH - 8) / 2;
-  drawPx(canvas, x, textTop, "Left -  Right +  SAVE", 1, kName);
+  int sx, sy, sw, sh;
+  clockSaveRect(sx, sy, sw, sh);
+  drawRockButton(canvas, theme, sx, sy, sw, sh, "SAVE", down == kClockSave);
 }
 
 int tickOf(uint32_t now) {
@@ -840,7 +935,7 @@ struct Summary {
   int gained;
 };
 
-void drawWorld(M5Canvas &canvas, int whoIndex, int happiness, bool picking, uint32_t now, int overlay, int pressed, const Summary &summary, int year, int month, int day, int hour, int minute) {
+void drawWorld(M5Canvas &canvas, int whoIndex, int happiness, bool picking, uint32_t now, int overlay, int pressed, const Summary &summary, int year, int month, int day, int hour, int minute, int clockDown) {
   const Character &who = kCharacters[whoIndex];
   int mood = picking ? kMoodHappy : moodFromHappiness(happiness);
   int frameNo = (int)((now - gActStart) / kTickMs);
@@ -906,13 +1001,13 @@ void drawWorld(M5Canvas &canvas, int whoIndex, int happiness, bool picking, uint
     drawZzz(canvas, x + 18, kSceneTop + who.homeFeet - 70, now);
   }
 
-  drawStatus(canvas, who, happiness);
+  drawStatus(canvas, who, happiness, month, day, hour, minute);
   if (overlay == kOverlayLog) {
     drawLogMenu(canvas, whoIndex);
   } else if (overlay == kOverlaySummary) {
-    drawSummary(canvas, whoIndex, summary.attempts, summary.sends, summary.warm, summary.train, summary.endure, summary.rest, summary.gained);
+    drawSummary(canvas, whoIndex, summary.attempts, summary.sends, summary.warm, summary.train, summary.endure, summary.rest, summary.gained, year, month, day, hour, minute);
   } else if (overlay == kOverlayClock) {
-    drawClock(canvas, whoIndex, year, month, day, hour, minute);
+    drawClock(canvas, whoIndex, year, month, day, hour, minute, clockDown);
   }
   drawButtons(canvas, whoIndex, picking, pressed);
   canvas.pushSprite(0, 0);

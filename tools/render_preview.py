@@ -282,6 +282,44 @@ def theme_of(name):
     return {"Dusty": "dusty", "Kip": "kip", "Craggy": "craggy", "Momo": "momo"}.get(name, "dusty")
 
 
+def paint_clock(base, theme, name):
+    """Set-clock screen. Geometry matches clockCell / drawClock in play.h.
+
+    15:05 is drawn as 3:05 PM. Month names and AM/PM match the sketch.
+    """
+    clock = base.copy()
+    pen = ImageDraw.Draw(clock)
+    pen.rectangle([0, 0, W, TOP - 1], fill=(24, 28, 38))
+    px_text(pen, 4, 6, "HAPPY", PIXEL, PAPER)
+    pen.rectangle([48, 6, 93, 13], fill=(60, 64, 78))
+    pen.rectangle([49, 7, 49 + (44 * 80) // 100 - 1, 12], fill=(232, 72, 96))
+    px_text(pen, 98, 6, "80", PIXEL, PAPER)
+    when = "DEC 4 3:05 PM"
+    name_x = W - 4 - len(name) * 8
+    px_text(pen, name_x - 6 - len(when) * 8, 6, when, PIXEL, PAPER)
+    px_text(pen, name_x, 6, name, PIXEL, GOLD)
+    stone_frame(clock, theme, "panel", 16, 20, 288, 180, FILLS[theme])
+    labels = ["HOUR", "MIN", "AM/PM", "MONTH", "DAY", "YEAR"]
+    values = ["3", "05", "PM", "DEC", "4", "2026"]
+    for i in range(6):
+        col = i // 3
+        row_i = i % 3
+        cx = 16 + 10 + col * (130 + 8)
+        cy = 20 + 10 + row_i * 40
+        stone_frame(clock, theme, "btn", cx, cy, 40, 40, FILLS[theme])
+        stone_frame(clock, theme, "btn", cx + 90, cy, 40, 40, FILLS[theme])
+        pen = ImageDraw.Draw(clock)
+        px_text(pen, cx + 16, cy + 16, "-", PIXEL, PAPER)
+        px_text(pen, cx + 90 + 16, cy + 16, "+", PIXEL, PAPER)
+        for text, top, fill in ((labels[i], cy + 10, GOLD), (values[i], cy + 22, PAPER)):
+            tw = len(text) * 8
+            px_text(pen, cx + 40 + (50 - tw) // 2, top, text, PIXEL, fill)
+    stone_frame(clock, theme, "btn", 26, 150, 268, 40, FILLS[theme])
+    pen = ImageDraw.Draw(clock)
+    px_text(pen, 26 + (268 - 32) // 2, 150 + 16, "SAVE", PIXEL, PAPER)
+    return clock
+
+
 def chrome(image, name, happiness, picking=False):
     draw = ImageDraw.Draw(image)
     draw.rectangle([0, 0, W, TOP - 1], fill=(24, 28, 38))
@@ -605,6 +643,11 @@ def main():
         sum_path = OUT / ("%s-summary.png" % theme)
         base.save(sum_path)
         print("wrote", sum_path)
+
+        clock = paint_clock(row[2], theme, who[1])
+        clock_path = OUT / ("%s-clock.png" % theme)
+        clock.save(clock_path)
+        print("wrote", clock_path)
 
         strip = row[2].crop((0, 200, W, 240)).resize((W * 3, 40 * 3), Image.NEAREST)
         bars.paste(strip, (0, index * 40 * 3))

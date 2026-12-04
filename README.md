@@ -58,7 +58,7 @@ The top bar says **HAPPY**, then a meter and the number (0 to 100). The climber'
 
 The buttons can add at most 40 happiness in one day, and the meter never goes past 100. If a day ends with nothing logged, happiness drops by 10. Those two numbers live in `rewards.h`.
 
-The clock is the Core2's built-in clock. If it has never been set, the board asks you to set the date and time before the pet starts. Left side of a row goes down, right side goes up, then tap SAVE.
+The clock is the Core2's built-in clock. If it has never been set, the board asks you to set the date and time before the pet starts. Each field has its own minus and plus button: hour (1–12), minute, AM/PM, month name, day, and year. Holding a button keeps stepping. SAVE stores it. The top bar and the session summary use the same 12-hour clock and month names.
 
 Mood:
 
