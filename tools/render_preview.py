@@ -299,10 +299,11 @@ def paint_clock(base, theme, name):
     px_text(pen, name_x - 6 - len(when) * 8, 6, when, PIXEL, PAPER)
     px_text(pen, name_x, 6, name, PIXEL, GOLD)
     stone_frame(clock, theme, "panel", 16, 20, 288, 180, FILLS[theme])
+    # Same field order as drawClock: time is 0..2 (right), date is 3..5 (left).
     labels = ["HOUR", "MIN", "AM/PM", "MONTH", "DAY", "YEAR"]
     values = ["3", "05", "PM", "DEC", "4", "2026"]
     for i in range(6):
-        col = i // 3
+        col = 1 if i < 3 else 0
         row_i = i % 3
         cx = 16 + 10 + col * (130 + 8)
         cy = 20 + 10 + row_i * 40

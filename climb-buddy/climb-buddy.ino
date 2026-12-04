@@ -317,10 +317,15 @@ void setup() {
   loadProgress(happiness, progress);
   if (!clockOk()) {
     needClock = true;
-    overlay = kOverlayClock;
   } else {
     rollToToday(happiness, progress, todayYmd());
     remember();
+  }
+  // First boot with nothing saved: pick a climber, then set the clock.
+  // A saved climber skips the picker. A valid RTC skips the clock.
+  // A later boot with both saved goes straight to play.
+  if (!picking && needClock) {
+    overlay = kOverlayClock;
   }
   paint(millis());
 }
@@ -353,6 +358,11 @@ void loop() {
         saveCharacter(characterIndex);
         picking = false;
         cancelAction();
+        // Clock comes after the climber is chosen, so the set screen
+        // uses that climber's rock border.
+        if (needClock) {
+          overlay = kOverlayClock;
+        }
       } else {
         pickIndex = (pickIndex + 1) % kCharacterCount;
       }

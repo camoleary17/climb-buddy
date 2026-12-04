@@ -47,7 +47,7 @@ If upload fails with a port error, close anything else that might be using the p
 
 ## How to use this version
 
-The first time you turn the board on, it asks you to pick a climber. **PREV** and **NEXT** walk through the cast. **PICK** saves that climber on the board.
+The first time you turn the board on, it asks you to pick a climber. **PREV** and **NEXT** walk through the cast. **PICK** saves that climber on the board. If the clock has never been set, that screen comes next, in the climber's own rock frame. A later boot skips whichever of those steps is already saved.
 
 The top bar says **HAPPY**, then a meter and the number (0 to 100). The climber's name is on the right.
 
@@ -58,7 +58,7 @@ The top bar says **HAPPY**, then a meter and the number (0 to 100). The climber'
 
 The buttons can add at most 40 happiness in one day, and the meter never goes past 100. If a day ends with nothing logged, happiness drops by 10. Those two numbers live in `rewards.h`.
 
-The clock is the Core2's built-in clock. If it has never been set, the board asks you to set the date and time before the pet starts. Each field has its own minus and plus button: hour (1–12), minute, AM/PM, month name, day, and year. Holding a button keeps stepping. SAVE stores it. The top bar and the session summary use the same 12-hour clock and month names.
+The clock is the Core2's built-in clock. If it has never been set, the board asks for the date and time after you pick a climber, and before the pet starts. Month, day, and year are on the left. Hour (1–12), minute, and AM/PM are on the right. Each field has its own minus and plus button. Holding a button keeps stepping. SAVE stores it. The top bar and the session summary use the same 12-hour clock and month names.
 
 Mood:
 

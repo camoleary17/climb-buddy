@@ -42,8 +42,10 @@ const int kLogTitleH = 16;
 const int kLogRowH = 24;
 const int kLogRows = 6;
 // Set-clock screen. Six fields in two columns, each with a 40px - and +.
-// Left column is the time, right column is the date. SAVE sits under them.
+// Left column is the date (month, day, year). Right column is the time
+// (hour, minute, AM/PM). SAVE sits under them.
 // Control ids: 1..6 are minus, 7..12 are plus, kClockSave is the save button.
+// Field numbers stay 0 hour, 1 minute, 2 AM/PM, 3 month, 4 day, 5 year.
 const int kClockRows = 3;
 const int kClockBtn = 40;
 const int kClockGap = 8;
@@ -395,7 +397,9 @@ void drawSummary(M5Canvas &canvas, int theme, int attempts, int sends, int warm,
 }
 
 void clockCell(int index, int &x, int &y) {
-  int col = index / kClockRows;
+  // 0..2 are the time fields, drawn in the right column.
+  // 3..5 are the date fields, drawn in the left column.
+  int col = index < kClockRows ? 1 : 0;
   int row = index % kClockRows;
   x = kPanelX + kPanelSlice + col * (kClockColW + kClockGap);
   y = kPanelY + kPanelSlice + row * kClockBtn;
