@@ -386,12 +386,21 @@ def paint_summary(base, theme):
     stone_frame(image, theme, "panel", 16, 20, 288, 180, FILLS[theme])
     pen = ImageDraw.Draw(image)
     px_text(pen, 34, 33, "Session", PIXEL2, GOLD)
-    lines = ["Attempts  4", "Sends  2", "Warm-ups  1", "Training  1", "Endurance  0", "Rest  1"]
-    for i, item in enumerate(lines):
-        px_text(pen, 34, 50 + i * 16 + (16 - 7) // 2, item, PIXEL, PAPER)
-    px_text(pen, 34, 146 + (16 - 7) // 2, "Today +24", PIXEL, GOLD)
-    px_text(pen, 34, 166, "SEP 30 2026  3:05 PM", PIXEL, PAPER)
-    px_text(pen, 34, 178, "Tap to close", PIXEL, GOLD)
+    labels = ["Attempts", "Sends", "Warm-ups", "Training", "Endurance", "Rest"]
+    values = ["4", "2", "1", "1", "0", "1"]
+    value_right = 16 + 288 - 10 - 24
+    pitch = 14
+    for i, (label, value) in enumerate(zip(labels, values)):
+        top = 50 + i * pitch + (pitch - 7) // 2
+        px_text(pen, 34, top, label, PIXEL, PAPER)
+        px_text(pen, value_right - len(value) * 8, top, value, PIXEL, PAPER)
+    today_top = 50 + 6 * pitch + (pitch - 7) // 2
+    px_text(pen, 34, today_top, "Today", PIXEL, GOLD)
+    px_text(pen, value_right - len("+24") * 8, today_top, "+24", PIXEL, GOLD)
+    date = "SEP 30 2026  3:05 PM"
+    px_text(pen, 34, 178 - 20, date, PIXEL, PAPER)
+    close = "Tap to close"
+    px_text(pen, 16 + 10 + (268 - len(close) * 8) // 2, 178, close, PIXEL, GOLD)
     return image
 
 

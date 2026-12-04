@@ -147,20 +147,39 @@ def check_character(name):
     if 34 + advance("Log", 2) > inner_right - PAD:
         fail("log title is too wide")
 
-    # Summary, including a wide date and a 3-digit count.
-    rows = (
-        "Attempts  999",
-        "Sends  999",
-        "Warm-ups  999",
-        "Training  999",
-        "Endurance  999",
-        "Rest  999",
-    )
-    for i, line in enumerate(rows):
-        check_left("summary %s" % line, 34, 50 + i * 16, 16, line, inner_right)
-    check_left("summary today", 34, 146, 16, "Today +40", inner_right)
-    check_left("summary date", 34, 166, 8, "SEP 30 2099  12:59 PM", inner_right, pad=0)
-    check_left("summary close", 34, 178, 8, "Tap to close", inner_right, pad=0)
+    # Summary values share one right edge, 24px inside the inner border.
+    value_right = inner_right - 24
+    labels = ("Attempts", "Sends", "Warm-ups", "Training", "Endurance", "Rest")
+    pitch = 14
+    edges = []
+    for i, label in enumerate(labels):
+        row_y = 50 + i * pitch
+        check_left("summary %s" % label, 34, row_y, pitch, label, value_right - 8)
+        number = "999"
+        left = value_right - advance(number)
+        check_left("summary %s value" % label, left, row_y, pitch, number, value_right + 1, pad=0)
+        edges.append(left + advance(number))
+        if left < 34 + advance(label) + 8:
+            fail("summary %s runs into its value" % label)
+    today_y = 50 + 6 * pitch
+    check_left("summary today", 34, today_y, pitch, "Today", value_right - 8)
+    gained = "+40"
+    gained_left = value_right - advance(gained)
+    check_left("summary gained", gained_left, today_y, pitch, gained, value_right + 1, pad=0)
+    edges.append(gained_left + advance(gained))
+    if len(set(edges)) != 1 or edges[0] != value_right:
+        fail("summary values are not one column at %d: %s" % (value_right, edges))
+    date_top = 178 - 20
+    check_left("summary date", 34, date_top, 8, "SEP 30 2099  12:59 PM", inner_right, pad=0)
+    close = "Tap to close"
+    close_left = 26 + (268 - advance(close)) // 2
+    # Height 8 so the p descender still counts as inside the line.
+    check_centered("summary close", (26, 178, 268, CELL), close, pad=0)
+    if close_left < 26 + PAD:
+        fail("Tap to close is not inside the panel")
+    # Cap bottoms are 7px below the ink top. The footer needs a clear gap.
+    if 178 - (date_top + CAP) < 6:
+        fail("Tap to close is closer than 6px under the date")
     if 178 + CELL > 190:
         fail("summary footer descender hits the border")
 

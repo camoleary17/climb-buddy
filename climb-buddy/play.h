@@ -194,6 +194,11 @@ void drawLeftText(M5Canvas &canvas, int x, int y, int h, const char *text, int s
   drawPx(canvas, x, inkTopIn(y, h, scale), text, scale, color);
 }
 
+void drawRightText(M5Canvas &canvas, int right, int y, int h, const char *text, int scale, uint16_t color) {
+  int width = pxWidth(canvas, text, scale);
+  drawPx(canvas, right - width, inkTopIn(y, h, scale), text, scale, color);
+}
+
 const char *monthName(int month) {
   if (month < 1 || month > 12) {
     return "???";
@@ -406,19 +411,27 @@ void drawSummary(M5Canvas &canvas, int theme, int attempts, int sends, int warm,
   const char *labels[] = {"Attempts", "Sends", "Warm-ups", "Training", "Endurance", "Rest"};
   int values[] = {attempts, sends, warm, train, endure, rest};
   char line[48];
+  // One column. The right edge sits 24px inside the panel's inner border.
+  int valueRight = kPanelX + kPanelW - kPanelSlice - 24;
   int row = innerY + 20;
+  int pitch = 14;
   for (int i = 0; i < 6; i++) {
-    snprintf(line, sizeof(line), "%s  %d", labels[i], values[i]);
-    drawLeftText(canvas, x, row, 16, line, 1, kPaper);
-    row += 16;
+    drawLeftText(canvas, x, row, pitch, labels[i], 1, kPaper);
+    snprintf(line, sizeof(line), "%d", values[i]);
+    drawRightText(canvas, valueRight, row, pitch, line, 1, kPaper);
+    row += pitch;
   }
-  snprintf(line, sizeof(line), "Today +%d", gained);
-  drawLeftText(canvas, x, row, 16, line, 1, kName);
+  drawLeftText(canvas, x, row, pitch, "Today", 1, kName);
+  snprintf(line, sizeof(line), "+%d", gained);
+  drawRightText(canvas, valueRight, row, pitch, line, 1, kName);
   // Cap top. A descender lands 8px lower, and 4px of the inner panel stay clear.
   int foot = kPanelY + kPanelH - kPanelSlice - 12;
+  int dateTop = foot - 20;
   formatWhenFull(line, sizeof(line), year, month, day, hour, minute);
-  drawPx(canvas, x, foot - 12, line, 1, kPaper);
-  drawPx(canvas, x, foot, "Tap to close", 1, kName);
+  drawPx(canvas, x, dateTop, line, 1, kPaper);
+  int innerLeft = kPanelX + kPanelSlice;
+  int innerW = kPanelW - 2 * kPanelSlice;
+  drawCenteredText(canvas, innerLeft, foot, innerW, kCapPx, "Tap to close", 1, kName);
 }
 
 void clockCell(int index, int &x, int &y) {
