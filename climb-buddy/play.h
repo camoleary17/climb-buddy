@@ -37,10 +37,10 @@ const int kPanelX = 16;
 const int kPanelY = 20;
 const int kPanelW = 288;
 const int kPanelH = 180;
-const int kLogTitleH = 20;
+const int kLogTitleH = 16;
 const int kLogRowH = 24;
 const int kLogRows = 6;
-const int kClockTitleH = 20;
+const int kClockTitleH = 16;
 const int kClockRowH = 24;
 const int kClockFields = 5;
 
@@ -171,18 +171,28 @@ void drawStatus(M5Canvas &canvas, const Character &who, int happiness) {
   drawPx(canvas, kScreenW - 4 - nameWidth, 6, who.name, 1, kName);
 }
 
-const uint16_t *btnSheet(int theme) {
-  if (theme == 1) return kip_btn;
-  if (theme == 2) return craggy_btn;
-  if (theme == 3) return momo_btn;
-  return dusty_btn;
-}
+struct RockStrips {
+  const uint16_t *top;
+  const uint16_t *bottom;
+  const uint16_t *left;
+  const uint16_t *right;
+  const uint16_t *corners;
+  int thick;
+  int hlen;
+  int vlen;
+};
 
-const uint16_t *panelSheet(int theme) {
-  if (theme == 1) return kip_panel;
-  if (theme == 2) return craggy_panel;
-  if (theme == 3) return momo_panel;
-  return dusty_panel;
+RockStrips stripsFor(int theme, bool panel) {
+  if (!panel) {
+    if (theme == 1) return { kip_btn_top, kip_btn_bottom, kip_btn_left, kip_btn_right, kip_btn_corners, kBtnSlice, kBtnHLen, kBtnVLen };
+    if (theme == 2) return { craggy_btn_top, craggy_btn_bottom, craggy_btn_left, craggy_btn_right, craggy_btn_corners, kBtnSlice, kBtnHLen, kBtnVLen };
+    if (theme == 3) return { momo_btn_top, momo_btn_bottom, momo_btn_left, momo_btn_right, momo_btn_corners, kBtnSlice, kBtnHLen, kBtnVLen };
+    return { dusty_btn_top, dusty_btn_bottom, dusty_btn_left, dusty_btn_right, dusty_btn_corners, kBtnSlice, kBtnHLen, kBtnVLen };
+  }
+  if (theme == 1) return { kip_panel_top, kip_panel_bottom, kip_panel_left, kip_panel_right, kip_panel_corners, kPanelSlice, kPanelHLen, kPanelVLen };
+  if (theme == 2) return { craggy_panel_top, craggy_panel_bottom, craggy_panel_left, craggy_panel_right, craggy_panel_corners, kPanelSlice, kPanelHLen, kPanelVLen };
+  if (theme == 3) return { momo_panel_top, momo_panel_bottom, momo_panel_left, momo_panel_right, momo_panel_corners, kPanelSlice, kPanelHLen, kPanelVLen };
+  return { dusty_panel_top, dusty_panel_bottom, dusty_panel_left, dusty_panel_right, dusty_panel_corners, kPanelSlice, kPanelHLen, kPanelVLen };
 }
 
 uint16_t themeFill(int theme) {
@@ -211,31 +221,40 @@ void blitSheet(M5Canvas &canvas, const uint16_t *sheet, int sheetW,
   }
 }
 
-// 9-slice. corner is the slice, edge is the repeating run stored in the sheet.
-void drawFrame(M5Canvas &canvas, const uint16_t *sheet, int sheetW, int corner, int edge,
-               int x, int y, int w, int h) {
-  int x1 = x + w - corner;
-  int y1 = y + h - corner;
-  int ex = corner + edge;
+// The strips are longer than the buttons and the panel, so each edge is
+// one continuous piece of the wall. ox/oy pick where along that wall to start.
+void drawFrame(M5Canvas &canvas, int theme, bool panel, int x, int y, int w, int h) {
+  RockStrips frame = stripsFor(theme, panel);
+  int t = frame.thick;
+  int hw = w - 2 * t;
+  int vh = h - 2 * t;
+  if (hw < 1 || vh < 1) {
+    return;
+  }
+  int hx = x;
+  if (hx + hw > frame.hlen) {
+    hx = frame.hlen - hw;
+  }
+  if (hx < 0) {
+    hx = 0;
+  }
+  int hy = y;
+  if (hy + vh > frame.vlen) {
+    hy = frame.vlen - vh;
+  }
+  if (hy < 0) {
+    hy = 0;
+  }
   canvas.startWrite();
-  blitSheet(canvas, sheet, sheetW, 0, 0, corner, corner, x, y);
-  blitSheet(canvas, sheet, sheetW, ex, 0, corner, corner, x1, y);
-  blitSheet(canvas, sheet, sheetW, 0, ex, corner, corner, x, y1);
-  blitSheet(canvas, sheet, sheetW, ex, ex, corner, corner, x1, y1);
-  for (int px = x + corner; px < x1; ) {
-    int n = edge;
-    if (px + n > x1) n = x1 - px;
-    blitSheet(canvas, sheet, sheetW, corner, 0, n, corner, px, y);
-    blitSheet(canvas, sheet, sheetW, corner, ex, n, corner, px, y1);
-    px += n;
+  for (int which = 0; which < 4; which++) {
+    int dx = (which == 1 || which == 3) ? x + w - t : x;
+    int dy = (which >= 2) ? y + h - t : y;
+    blitSheet(canvas, frame.corners + which * t * t, t, 0, 0, t, t, dx, dy);
   }
-  for (int py = y + corner; py < y1; ) {
-    int n = edge;
-    if (py + n > y1) n = y1 - py;
-    blitSheet(canvas, sheet, sheetW, 0, corner, corner, n, x, py);
-    blitSheet(canvas, sheet, sheetW, ex, corner, corner, n, x1, py);
-    py += n;
-  }
+  blitSheet(canvas, frame.top, frame.hlen, hx, 0, hw, t, x + t, y);
+  blitSheet(canvas, frame.bottom, frame.hlen, hx, 0, hw, t, x + t, y + h - t);
+  blitSheet(canvas, frame.left, t, 0, hy, t, vh, x, y + t);
+  blitSheet(canvas, frame.right, t, 0, hy, t, vh, x + w - t, y + t);
   canvas.endWrite();
 }
 
@@ -252,7 +271,7 @@ void drawFill(M5Canvas &canvas, int theme, int x, int y, int w, int h, int frame
 
 void drawRockButton(M5Canvas &canvas, int theme, int x, int y, int w, int h, const char *label, bool pressed) {
   drawFill(canvas, theme, x, y, w, h, kBtnSlice, pressed);
-  drawFrame(canvas, btnSheet(theme), kBtnSheet, kBtnSlice, kBtnEdge, x, y, w, h);
+  drawFrame(canvas, theme, false, x, y, w, h);
   int textWidth = pxWidth(canvas, label, 1);
   int textX = x + (w - textWidth) / 2;
   int textTop = y + (h - 8) / 2 + (pressed ? 1 : 0);
@@ -280,7 +299,7 @@ void drawButtons(M5Canvas &canvas, int theme, bool picking, int pressed) {
 
 void drawPanel(M5Canvas &canvas, int theme, int x, int y, int w, int h) {
   drawFill(canvas, theme, x, y, w, h, kPanelSlice, false);
-  drawFrame(canvas, panelSheet(theme), kPanelSheet, kPanelSlice, kPanelEdge, x, y, w, h);
+  drawFrame(canvas, theme, true, x, y, w, h);
 }
 
 void drawLogMenu(M5Canvas &canvas, int theme) {
@@ -288,7 +307,7 @@ void drawLogMenu(M5Canvas &canvas, int theme) {
   drawPanel(canvas, theme, kPanelX, kPanelY, kPanelW, kPanelH);
   int x = kPanelX + kPanelSlice + 8;
   int y = kPanelY + kPanelSlice;
-  drawPx(canvas, x, y + 2, "Log", 2, kName);
+  drawPx(canvas, x, y, "Log", 2, kName);
   for (int i = 0; i < kLogRows; i++) {
     int rowY = y + kLogTitleH + i * kLogRowH;
     int textTop = rowY + (kLogRowH - 8) / 2;
@@ -300,7 +319,7 @@ void drawSummary(M5Canvas &canvas, int theme, int attempts, int sends, int warm,
   drawPanel(canvas, theme, kPanelX, kPanelY, kPanelW, kPanelH);
   int x = kPanelX + kPanelSlice + 8;
   int y = kPanelY + kPanelSlice;
-  drawPx(canvas, x, y + 2, "Session", 2, kName);
+  drawPx(canvas, x, y, "Session", 2, kName);
   const char *labels[] = {"Attempts", "Sends", "Warm-ups", "Training", "Endurance", "Rest"};
   int values[] = {attempts, sends, warm, train, endure, rest};
   char line[40];
@@ -327,7 +346,7 @@ void drawClock(M5Canvas &canvas, int theme, int year, int month, int day, int ho
   drawPanel(canvas, theme, kPanelX, kPanelY, kPanelW, kPanelH);
   int x = kPanelX + kPanelSlice + 8;
   int y = kPanelY + kPanelSlice;
-  drawPx(canvas, x, y + 2, "Set clock", 2, kName);
+  drawPx(canvas, x, y, "Set clock", 2, kName);
   int values[] = {year, month, day, hour, minute};
   const char *names[] = {"Year", "Month", "Day", "Hour", "Min"};
   char line[24];

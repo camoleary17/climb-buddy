@@ -254,29 +254,28 @@ def paste_sheet(dst, sheet, sx, sy, sw, sh, dx, dy):
     dst.paste(sheet.crop((sx, sy, sx + sw, sy + sh)), (dx, dy))
 
 
-def stone_frame(image, sheet, corner, edge, x, y, w, h, fill):
+def stone_frame(image, theme, kind, x, y, w, h, fill):
+    thick = 7 if kind == "btn" else 10
+    top = Image.open(ART / "ui" / ("%s_%s_top.png" % (theme, kind))).convert("RGB")
+    bottom = Image.open(ART / "ui" / ("%s_%s_bottom.png" % (theme, kind))).convert("RGB")
+    left = Image.open(ART / "ui" / ("%s_%s_left.png" % (theme, kind))).convert("RGB")
+    right = Image.open(ART / "ui" / ("%s_%s_right.png" % (theme, kind))).convert("RGB")
+    corners = Image.open(ART / "ui" / ("%s_%s_corners.png" % (theme, kind))).convert("RGB")
     draw = ImageDraw.Draw(image)
     draw.rectangle([x, y, x + w - 1, y + h - 1], fill=fill)
     shadow = tuple(max(0, c - 30) for c in fill)
-    draw.line([(x + corner, y + corner), (x + w - corner - 1, y + corner)], fill=shadow)
-    draw.line([(x + corner, y + corner), (x + corner, y + h - corner - 1)], fill=shadow)
-    ex = corner + edge
-    paste_sheet(image, sheet, 0, 0, corner, corner, x, y)
-    paste_sheet(image, sheet, ex, 0, corner, corner, x + w - corner, y)
-    paste_sheet(image, sheet, 0, ex, corner, corner, x, y + h - corner)
-    paste_sheet(image, sheet, ex, ex, corner, corner, x + w - corner, y + h - corner)
-    px = x + corner
-    while px < x + w - corner:
-        n = min(edge, x + w - corner - px)
-        paste_sheet(image, sheet, corner, 0, n, corner, px, y)
-        paste_sheet(image, sheet, corner, ex, n, corner, px, y + h - corner)
-        px += n
-    py = y + corner
-    while py < y + h - corner:
-        n = min(edge, y + h - corner - py)
-        paste_sheet(image, sheet, 0, corner, corner, n, x, py)
-        paste_sheet(image, sheet, ex, corner, corner, n, x + w - corner, py)
-        py += n
+    draw.line([(x + thick, y + thick), (x + w - thick - 1, y + thick)], fill=shadow)
+    draw.line([(x + thick, y + thick), (x + thick, y + h - thick - 1)], fill=shadow)
+    hw = w - 2 * thick
+    vh = h - 2 * thick
+    hx = min(max(0, x), max(0, top.width - hw))
+    hy = min(max(0, y), max(0, left.height - vh))
+    image.paste(top.crop((hx, 0, hx + hw, thick)), (x + thick, y))
+    image.paste(bottom.crop((hx, 0, hx + hw, thick)), (x + thick, y + h - thick))
+    image.paste(left.crop((0, hy, thick, hy + vh)), (x, y + thick))
+    image.paste(right.crop((0, hy, thick, hy + vh)), (x + w - thick, y + thick))
+    for i, (dx, dy) in enumerate(((0, 0), (w - thick, 0), (0, h - thick), (w - thick, h - thick))):
+        image.paste(corners.crop((i * thick, 0, (i + 1) * thick, thick)), (x + dx, y + dy))
 
 
 def theme_of(name):
@@ -302,11 +301,10 @@ def chrome(image, name, happiness, picking=False):
     draw.rectangle([0, 200, W, H], fill=(24, 28, 38))
     labels = ("PREV", "PICK", "NEXT") if picking else ("ATTEMPT", "LOG", "SEND")
     theme = theme_of(name)
-    sheet = Image.open(ART / "ui" / ("%s_btn.png" % theme)).convert("RGB")
     for i, label in enumerate(labels):
         x = 4 + i * 106
         w = (W - x - 4) if i == 2 else 100
-        stone_frame(image, sheet, 6, 48, x, 204, w, 32, FILLS[theme])
+        stone_frame(image, theme, "btn", x, 204, w, 32, FILLS[theme])
         tw = len(label) * 8
         px_text(draw, x + (w - tw) // 2, 204 + 12, label, PIXEL, PAPER)
 
@@ -586,25 +584,24 @@ def main():
     bars = Image.new("RGB", (W * 3, 40 * 4 * 3), (16, 18, 24))
     for index, (who, row) in enumerate(zip(CAST, stills)):
         theme = PREFIX[who[0]]
-        panel = Image.open(ART / "ui" / ("%s_panel.png" % theme)).convert("RGB")
         base = row[2].copy()
-        stone_frame(base, panel, 8, 64, 16, 20, 288, 180, FILLS[theme])
+        stone_frame(base, theme, "panel", 16, 20, 288, 180, FILLS[theme])
         pen = ImageDraw.Draw(base)
-        px_text(pen, 32, 30, "Log", PIXEL2, GOLD)
+        px_text(pen, 34, 30, "Log", PIXEL2, GOLD)
         for i, item in enumerate(menu):
-            px_text(pen, 32, 48 + i * 24 + 8, item, PIXEL, PAPER)
+            px_text(pen, 34, 54 + i * 24, item, PIXEL, PAPER)
         log_path = OUT / ("%s-log.png" % theme)
         base.save(log_path)
         print("wrote", log_path)
 
         base = row[2].copy()
-        stone_frame(base, panel, 8, 64, 16, 20, 288, 180, FILLS[theme])
+        stone_frame(base, theme, "panel", 16, 20, 288, 180, FILLS[theme])
         pen = ImageDraw.Draw(base)
-        px_text(pen, 32, 30, "Session", PIXEL2, GOLD)
+        px_text(pen, 34, 30, "Session", PIXEL2, GOLD)
         for i, item in enumerate(summary_lines):
-            px_text(pen, 32, 52 + i * 16, item, PIXEL, PAPER)
-        px_text(pen, 32, 52 + 6 * 16 + 2, "Today +24", PIXEL, GOLD)
-        px_text(pen, 32, 20 + 180 - 8 - 14, "Tap to close", PIXEL, GOLD)
+            px_text(pen, 34, 50 + i * 16, item, PIXEL, PAPER)
+        px_text(pen, 34, 50 + 6 * 16 + 2, "Today +24", PIXEL, GOLD)
+        px_text(pen, 34, 20 + 180 - 10 - 14, "Tap to close", PIXEL, GOLD)
         sum_path = OUT / ("%s-summary.png" % theme)
         base.save(sum_path)
         print("wrote", sum_path)

@@ -81,7 +81,7 @@ The drawings Cameron approved live in `art/`.
 
 - `art/sprites/` is one 80x80 picture per pose, with a transparent background. Poses are `happy`, `happy_hop`, `okay`, `okay_alt`, `sad`, `sad_alt`, `send_climb`, and `send_cheer`.
 - `art/backgrounds/` is the 320x180 scene for `happy`, `okay`, and `sad`. On the device that picture sits between a 20 pixel status bar and a 40 pixel button bar. It is drawn at 1x. It is not scaled.
-- `art/ui/` is a rock frame for each climber. Buttons and panels are a dark fill with that frame around the edge. `tools/make_ui.py` draws the frames.
+- `art/ui/` is a rock frame for each climber, cut from that climber's okay background. Buttons and panels are a dark fill with that frame around the edge. `tools/make_ui.py` builds the frames.
 - Text uses Press Start 2P, an 8px pixel font (SIL Open Font License, see `fonts/OFL.txt`). `tools/font_to_gfx.py` turns it into the bitmap font in the sketch. Titles are drawn at 16px.
 - `art/pipeline/` and `art/HOW_THE_ART_WAS_MADE.md` describe how the character PNGs were painted.
 
