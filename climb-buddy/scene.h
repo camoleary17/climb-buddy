@@ -138,11 +138,14 @@ inline void drawCloud(M5Canvas &canvas, int x, int y) {
 }
 
 inline void drawRain(M5Canvas &canvas, uint32_t now) {
-  uint16_t drop = rgb565(210, 216, 224);
-  for (int i = 0; i < 16; i++) {
-    int x = (i * 53 + 11) % 320;
-    int y = (int)((i * 70 + now / 5) % (kSceneH + 16)) - 12;
-    canvas.drawLine(x, y, x - 3, y + 10, drop);
+  // Light streak with a dark edge so the drops show on a grey sky.
+  uint16_t drop = rgb565(236, 242, 248);
+  uint16_t shade = rgb565(62, 70, 82);
+  for (int i = 0; i < 28; i++) {
+    int x = (i * 37 + 9) % 320;
+    int y = (int)((i * 48 + now / 4) % (kSceneH + 20)) - 16;
+    canvas.drawLine(x, y, x - 4, y + 16, shade);
+    canvas.drawLine(x + 1, y, x - 3, y + 16, drop);
   }
 }
 

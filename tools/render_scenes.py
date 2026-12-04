@@ -40,7 +40,13 @@ def load_frames(path):
 
 
 def mood_color(mood, happy, okay, sad):
-    return (happy, okay, sad)[mood]
+    # Mood numbers match the sketch: SAD = 0, OKAY = 1, HAPPY = 2.
+    # Do not index a (happy, okay, sad) tuple with that number.
+    if mood == HAPPY:
+        return happy
+    if mood == OKAY:
+        return okay
+    return sad
 
 
 def walk_x(now, step, span):
@@ -129,10 +135,11 @@ def cloud(draw, x, y):
 
 
 def rain(draw, now):
-    for i in range(16):
-        x = (i * 53 + 11) % 320
-        y = ((i * 70 + now // 5) % (SCENE_H + 16)) - 12
-        line(draw, x, y, x - 3, y + 10, (210, 216, 224))
+    for i in range(28):
+        x = (i * 37 + 9) % 320
+        y = ((i * 48 + now // 4) % (SCENE_H + 20)) - 16
+        line(draw, x, y, x - 4, y + 16, (62, 70, 82))
+        line(draw, x + 1, y, x - 3, y + 16, (236, 242, 248))
 
 
 def ledge(draw, x, y, w, top, face):
