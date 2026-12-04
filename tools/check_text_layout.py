@@ -127,8 +127,9 @@ def check_character(name):
         box = (x + BTN, 204 + BTN, w - 2 * BTN, 32 - 2 * BTN)
         check_centered("%s %s" % (name, label), box, label)
 
-    # Log list. Left aligned, cap centered in each 18px row.
+    # Log list. Left aligned, cap centered in each 17px row.
     inner_right = 16 + 288 - PANEL
+    inner_bottom = 20 + 180 - PANEL
     items = (
         "Warm-up +3", "Training +5", "Endurance +5", "Rest +4", "End session",
         "Change climber", "Set clock", "Done",
@@ -139,13 +140,27 @@ def check_character(name):
         "Warm-up", "Training", "Endurance", "Rest", "End session",
         "Change climber", "Set clock", "Done",
     )
-    row_h = 18
+    title_y = 33
+    list_y = 30 + 21
+    row_h = 17
+    caps = [list_y + i * row_h + (row_h - CAP) // 2 for i in range(len(shown))]
+    pitches = [caps[i + 1] - caps[i] for i in range(len(caps) - 1)]
+    if len(set(pitches)) != 1:
+        fail("log rows are not evenly spaced: %s" % pitches)
     for i, (item, longer) in enumerate(zip(shown, items)):
-        check_left("log %s" % item, 34, 46 + i * row_h, row_h, longer, inner_right)
-    first_cap = 46 + (row_h - CAP) // 2
-    if 33 < 30 + PAD or 33 + 14 > first_cap:
-        fail("log title collides with the border or the first row")
-    if 46 + len(shown) * row_h > 190:
+        check_left("log %s" % item, 34, list_y + i * row_h, row_h, longer, inner_right)
+    # Gap is from the bottom of the title ink (the g in "Log") to the top
+    # of the first item. The old 2px gap left Warm-up touching the title.
+    title_bottom = title_y + glyph_box("Log", 2)[3]
+    first_top = caps[0] + glyph_box(shown[0], 1)[1]
+    if first_top - title_bottom < 6:
+        fail("log title is closer than 6px to %s (%dpx)" % (shown[0], first_top - title_bottom))
+    if title_y < 30 + PAD:
+        fail("log title collides with the border")
+    done_bottom = caps[-1] + glyph_box(shown[-1], 1)[3]
+    if inner_bottom - done_bottom < 3:
+        fail("Done is closer than 3px to the border (%dpx)" % (inner_bottom - done_bottom))
+    if list_y + len(shown) * row_h > inner_bottom:
         fail("log rows run past the panel")
     if 34 + advance("Log", 2) > inner_right - PAD:
         fail("log title is too wide")

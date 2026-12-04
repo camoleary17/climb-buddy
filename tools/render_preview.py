@@ -460,8 +460,12 @@ def paint_log(base, theme):
     pen = ImageDraw.Draw(image)
     px_text(pen, 34, 33, "Log", PIXEL2, GOLD)
     menu = ["Warm-up", "Training", "Endurance", "Rest", "End session", "Change climber", "Set clock", "Done"]
+    # Matches kLogTitleH / kLogRowH. The g in "Log" ends 16px down, so the
+    # first cap starts at 56 and the eight rows stay 17px apart.
+    row_h = 17
+    list_y = 30 + 21
     for i, item in enumerate(menu):
-        px_text(pen, 34, 46 + i * 18 + (18 - 7) // 2, item, PIXEL, PAPER)
+        px_text(pen, 34, list_y + i * row_h + (row_h - 7) // 2, item, PIXEL, PAPER)
     return image
 
 

@@ -39,10 +39,12 @@ const int kPanelX = 16;
 const int kPanelY = 20;
 const int kPanelW = 288;
 const int kPanelH = 180;
-const int kLogTitleH = 16;
-// Eight rows (the old six, plus Change climber and Set clock) share the
-// 144px under the title. 18px still clears the 7px cap.
-const int kLogRowH = 18;
+// Space above the list. "Log" is drawn at 2x, and the g drops to 16px,
+// so the first row starts low enough to leave 6px under that ink.
+const int kLogTitleH = 21;
+// Eight rows share the room under the title. 17px keeps them even and
+// leaves Done at least 3px above the panel border.
+const int kLogRowH = 17;
 const int kLogRows = 8;
 // Set-clock screen. Six fields in two columns, each with a 40px - and +.
 // Left column is the date (month, day, year). Right column is the time
@@ -410,7 +412,7 @@ void drawLogMenu(M5Canvas &canvas, int theme) {
   int x = kPanelX + kPanelSlice + 8;
   int innerY = kPanelY + kPanelSlice;
   drawPx(canvas, x, innerY + 3, "Log", 2, kName);
-  int listY = innerY + 16;
+  int listY = innerY + kLogTitleH;
   for (int i = 0; i < kLogRows; i++) {
     drawLeftText(canvas, x, listY + i * kLogRowH, kLogRowH, items[i], 1, kPaper);
   }
