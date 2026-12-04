@@ -5,7 +5,7 @@
   Tap Attempt or the left side to log an attempt.
   Tap Send or the right side to log a send.
   Tap Log for warm-up, training, endurance, and rest.
-  Hold for half a second to change climber.
+  Hold for half a second to choose a different climber.
 
   Point values live in rewards.h. Where they stand is in layout.h.
 */
@@ -18,7 +18,7 @@
 int happiness = 50;
 int characterIndex = 0;
 int pickIndex = 0;
-bool picking = false;
+int selectMode = kSelectOff;
 int overlay = kOverlayNone;
 int pressed = 0;
 
@@ -281,12 +281,27 @@ int buttonAt(int x, int y) {
   return 3;
 }
 
+void confirmSelect() {
+  characterIndex = pickIndex;
+  saveCharacter(characterIndex);
+  selectMode = kSelectOff;
+  cancelAction();
+  // The clock is only asked for on the way in from first boot.
+  if (needClock) {
+    overlay = kOverlayClock;
+  }
+}
+
 void paint(uint32_t now) {
+  if (selectMode != kSelectOff) {
+    int info = selectMode == kSelectInfo ? pickIndex : -1;
+    drawSelect(canvas, now, info);
+    return;
+  }
   if (overlay != kOverlayClock) {
     pullRtc(now);
   }
-  int shown = picking ? pickIndex : characterIndex;
-  drawWorld(canvas, shown, happiness, picking, now, overlay, pressed, currentSummary(),
+  drawWorld(canvas, characterIndex, happiness, false, now, overlay, pressed, currentSummary(),
             clockYear, clockMonth, clockDay, clockHour, clockMinute, clockDown);
 }
 
@@ -311,7 +326,7 @@ void setup() {
     characterIndex = saved;
     pickIndex = saved;
   } else {
-    picking = true;
+    selectMode = kSelectGrid;
     pickIndex = 0;
   }
   loadProgress(happiness, progress);
@@ -321,10 +336,10 @@ void setup() {
     rollToToday(happiness, progress, todayYmd());
     remember();
   }
-  // First boot with nothing saved: pick a climber, then set the clock.
-  // A saved climber skips the picker. A valid RTC skips the clock.
-  // A later boot with both saved goes straight to play.
-  if (!picking && needClock) {
+  // First boot: choose a climber, then set the clock if it is not set.
+  // A saved climber skips the cave. A valid clock skips the time screen.
+  // Holding later opens the cave again and returns straight to play.
+  if (selectMode == kSelectOff && needClock) {
     overlay = kOverlayClock;
   }
   paint(millis());
@@ -335,7 +350,24 @@ void loop() {
   M5.update();
   auto t = M5.Touch.getDetail();
 
-  if (overlay == kOverlaySummary) {
+  if (selectMode == kSelectInfo) {
+    if (t.wasPressed()) {
+      int hit = selectInfoAt(t.x, t.y);
+      if (hit == 1) {
+        selectMode = kSelectGrid;
+      } else if (hit == 2) {
+        confirmSelect();
+      }
+    }
+  } else if (selectMode == kSelectGrid) {
+    if (t.wasPressed()) {
+      int who = selectAt(t.x, t.y);
+      if (who >= 0) {
+        pickIndex = who;
+        selectMode = kSelectInfo;
+      }
+    }
+  } else if (overlay == kOverlaySummary) {
     if (t.wasPressed()) {
       session = {};
       overlay = kOverlayNone;
@@ -347,24 +379,6 @@ void loop() {
       int row = logRowAt(t.y);
       if (row >= 0) {
         logMenuItem(row);
-      }
-    }
-  } else if (picking) {
-    if (t.wasPressed() && t.y >= kButtonY) {
-      if (t.x < 107) {
-        pickIndex = (pickIndex + kCharacterCount - 1) % kCharacterCount;
-      } else if (t.x < 214) {
-        characterIndex = pickIndex;
-        saveCharacter(characterIndex);
-        picking = false;
-        cancelAction();
-        // Clock comes after the climber is chosen, so the set screen
-        // uses that climber's rock border.
-        if (needClock) {
-          overlay = kOverlayClock;
-        }
-      } else {
-        pickIndex = (pickIndex + 1) % kCharacterCount;
       }
     }
   } else {
@@ -379,7 +393,7 @@ void loop() {
       pressArmed = false;
       pressed = 0;
       pickIndex = characterIndex;
-      picking = true;
+      selectMode = kSelectGrid;
       cancelAction();
     }
     if (t.wasReleased() && pressArmed) {

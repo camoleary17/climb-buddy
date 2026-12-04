@@ -282,6 +282,92 @@ def theme_of(name):
     return {"Dusty": "dusty", "Kip": "kip", "Craggy": "craggy", "Momo": "momo"}.get(name, "dusty")
 
 
+def lime_frame(image, x, y, w, h, fill):
+    thick = 5
+    kind = "frame"
+    theme = "limestone"
+    top = Image.open(ART / "ui" / ("%s_%s_top.png" % (theme, kind))).convert("RGB")
+    bottom = Image.open(ART / "ui" / ("%s_%s_bottom.png" % (theme, kind))).convert("RGB")
+    left = Image.open(ART / "ui" / ("%s_%s_left.png" % (theme, kind))).convert("RGB")
+    right = Image.open(ART / "ui" / ("%s_%s_right.png" % (theme, kind))).convert("RGB")
+    corners = Image.open(ART / "ui" / ("%s_%s_corners.png" % (theme, kind))).convert("RGB")
+    draw = ImageDraw.Draw(image)
+    draw.rectangle([x, y, x + w - 1, y + h - 1], fill=fill)
+    hw = w - 2 * thick
+    vh = h - 2 * thick
+    hx = min(max(0, x), max(0, top.width - hw))
+    hy = min(max(0, y), max(0, left.height - vh))
+    image.paste(top.crop((hx, 0, hx + hw, thick)), (x + thick, y))
+    image.paste(bottom.crop((hx, 0, hx + hw, thick)), (x + thick, y + h - thick))
+    image.paste(left.crop((0, hy, thick, hy + vh)), (x, y + thick))
+    image.paste(right.crop((0, hy, thick, hy + vh)), (x + w - thick, y + thick))
+    for i, (dx, dy) in enumerate(((0, 0), (w - thick, 0), (0, h - thick), (w - thick, h - thick))):
+        image.paste(corners.crop((i * thick, 0, (i + 1) * thick, thick)), (x + dx, y + dy))
+
+
+def select_sprite(animal, hop=False):
+    if animal == "goat":
+        name = "kip_happy_hop.png" if hop else "kip_happy.png"
+        return Image.open(ART / "select" / name).convert("RGBA")
+    pose = "happy_hop" if hop else "happy"
+    return Image.open(ART / "sprites" / ("%s_%s.png" % (animal, pose))).convert("RGBA")
+
+
+def paste_feet(image, sprite, center, feet):
+    image.paste(sprite, (center - 40, feet - 80), sprite)
+
+
+def paint_select(info=None):
+    """Cave picker. info is an animal key, or None for the row of four."""
+    import json
+    image = Image.open(ART / "select" / "cave_select_bg.png").convert("RGB")
+    animals = ("gecko", "goat", "boulder", "monkey")
+    names = ("DUSTY", "KIP", "CRAGGY", "MOMO")
+    kinds = ("THE GECKO", "THE GOAT", "THE BOULDER", "THE MONKEY")
+    centers = (40, 120, 200, 280)
+    shade = Image.new("RGBA", image.size, (0, 0, 0, 0))
+    pen = ImageDraw.Draw(shade)
+    for center in centers:
+        pen.ellipse([center - 16, 182, center + 16, 190], fill=(28, 18, 8, 100))
+        pen.ellipse([center - 10, 180, center + 10, 188], fill=(28, 18, 8, 70))
+    image = Image.alpha_composite(image.convert("RGBA"), shade).convert("RGB")
+    fill = (38, 34, 32)
+    for animal, name, center in zip(animals, names, centers):
+        paste_feet(image, select_sprite(animal), center, 186)
+        label_x = center - 35
+        lime_frame(image, label_x, 192, 70, 18, fill)
+        pen = ImageDraw.Draw(image)
+        px_text(pen, label_x + (70 - len(name) * 8) // 2, 197, name, PIXEL, PAPER)
+    lime_frame(image, 70, 6, 180, 20, fill)
+    pen = ImageDraw.Draw(image)
+    title = "CHOOSE CLIMBER"
+    px_text(pen, 70 + (180 - len(title) * 8) // 2, 12, title, PIXEL, GOLD)
+    if info is None:
+        return image.convert("RGB")
+    dim = Image.blend(image, Image.new("RGB", image.size, (0, 0, 0)), 130 / 255)
+    image = dim
+    index = animals.index(info)
+    lime_frame(image, 30, 28, 259, 185, fill)
+    paste_feet(image, select_sprite(info), 160, 116)
+    pen = ImageDraw.Draw(image)
+    name = names[index]
+    px_text(pen, 160 - len(name) * 4, 126, name, PIXEL, GOLD)
+    kind = kinds[index]
+    px_text(pen, 160 - len(kind) * 4, 138, kind, PIXEL, (200, 190, 170))
+    blurbs = json.loads((ART / "select" / "blurbs.json").read_text())
+    lines = blurbs[{"gecko": "dusty", "goat": "kip", "boulder": "craggy", "monkey": "momo"}[info]]
+    text_y = 154
+    for line in lines:
+        px_text(pen, 160 - len(line) * 4, text_y, line, PIXEL, PAPER)
+        text_y += 11
+    lime_frame(image, 44, 182, 104, 22, fill)
+    lime_frame(image, 172, 182, 104, 22, (32, 48, 34))
+    pen = ImageDraw.Draw(image)
+    px_text(pen, 44 + (104 - 32) // 2, 189, "BACK", PIXEL, PAPER)
+    px_text(pen, 172 + (104 - 56) // 2, 189, "CONFIRM", PIXEL, (170, 230, 160))
+    return image.convert("RGB")
+
+
 def paint_clock(base, theme, name):
     """Set-clock screen. Geometry matches clockCell / drawClock in play.h.
 
@@ -654,6 +740,16 @@ def main():
         bars.paste(strip, (0, index * 40 * 3))
     bars.save(OUT / "buttons.png")
     print("wrote", OUT / "buttons.png")
+
+    select = paint_select()
+    select_path = OUT / "select.png"
+    select.save(select_path)
+    print("wrote", select_path)
+    for animal, key in (("gecko", "dusty"), ("goat", "kip"), ("boulder", "craggy"), ("monkey", "momo")):
+        info = paint_select(animal)
+        info_path = OUT / ("select-info-%s.png" % key)
+        info.save(info_path)
+        print("wrote", info_path)
 
 
 if __name__ == "__main__":

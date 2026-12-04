@@ -9,6 +9,7 @@
 #include "characters.h"
 #include "day.h"
 #include "generated/ui_art.h"
+#include "generated/select_art.h"
 #include "generated/press_start_2p.h"
 
 const int kScreenW = 320;
@@ -282,8 +283,7 @@ void blitSheet(M5Canvas &canvas, const uint16_t *sheet, int sheetW,
 
 // The strips are longer than the buttons and the panel, so each edge is
 // one continuous piece of the wall. ox/oy pick where along that wall to start.
-void drawFrame(M5Canvas &canvas, int theme, bool panel, int x, int y, int w, int h) {
-  RockStrips frame = stripsFor(theme, panel);
+void drawStripFrame(M5Canvas &canvas, RockStrips frame, int x, int y, int w, int h) {
   int t = frame.thick;
   int hw = w - 2 * t;
   int vh = h - 2 * t;
@@ -315,6 +315,19 @@ void drawFrame(M5Canvas &canvas, int theme, bool panel, int x, int y, int w, int
   blitSheet(canvas, frame.left, t, 0, hy, t, vh, x, y + t);
   blitSheet(canvas, frame.right, t, 0, hy, t, vh, x + w - t, y + t);
   canvas.endWrite();
+}
+
+void drawFrame(M5Canvas &canvas, int theme, bool panel, int x, int y, int w, int h) {
+  drawStripFrame(canvas, stripsFor(theme, panel), x, y, w, h);
+}
+
+RockStrips limeFrame() {
+  return { limestone_top, limestone_bottom, limestone_left, limestone_right, limestone_corners, kLimeSlice, kLimeHLen, kLimeVLen };
+}
+
+void drawLimeBox(M5Canvas &canvas, int x, int y, int w, int h, uint16_t fill) {
+  canvas.fillRect(x, y, w, h, fill);
+  drawStripFrame(canvas, limeFrame(), x, y, w, h);
 }
 
 void drawFill(M5Canvas &canvas, int theme, int x, int y, int w, int h, int frame, bool pressed) {
@@ -1042,4 +1055,132 @@ void beginSend() {
 
 void cancelAction() {
   gAct = kActIdle;
+}
+
+// Full-screen cave picker. Not the play scene: no status bar, no bottom buttons.
+const int kSelectOff = 0;
+const int kSelectGrid = 1;
+const int kSelectInfo = 2;
+
+const int kSelectXs[4] = {40, 120, 200, 280};
+const int kSelectFeet = 186;
+const int kSelectLabelY = 192;
+const int kSelectLabelW = 70;
+const int kSelectLabelH = 18;
+const char *kSelectNames[4] = {"DUSTY", "KIP", "CRAGGY", "MOMO"};
+const char *kSelectKinds[4] = {"THE GECKO", "THE GOAT", "THE BOULDER", "THE MONKEY"};
+const uint16_t kKindInk = rgb565(200, 190, 170);
+const uint16_t kConfirmInk = rgb565(170, 230, 160);
+
+const uint16_t *selectPixels(int index, bool hop) {
+  if (index == 1) {
+    return hop ? select_kip_hop : select_kip_happy;
+  }
+  const Character &who = kCharacters[index];
+  const ArtClip &clip = hop ? who.happyHop : who.happy;
+  return clip.frames[0].pixels;
+}
+
+// Draw one blurb line, splitting it if it is wider than maxW. Returns the next y.
+int drawFitLine(M5Canvas &canvas, int center, int y, int maxW, const char *text, uint16_t color) {
+  char pending[72];
+  pending[0] = 0;
+  const char *p = text;
+  while (*p) {
+    while (*p == ' ') {
+      p++;
+    }
+    if (*p == 0) {
+      break;
+    }
+    const char *word = p;
+    while (*p && *p != ' ') {
+      p++;
+    }
+    int wlen = (int)(p - word);
+    char trial[72];
+    if (pending[0]) {
+      snprintf(trial, sizeof(trial), "%s %.*s", pending, wlen, word);
+    } else {
+      snprintf(trial, sizeof(trial), "%.*s", wlen, word);
+    }
+    if (pending[0] && pxWidth(canvas, trial, 1) > maxW) {
+      int width = pxWidth(canvas, pending, 1);
+      drawPx(canvas, center - width / 2, y, pending, 1, color);
+      y += 11;
+      snprintf(pending, sizeof(pending), "%.*s", wlen, word);
+    } else {
+      snprintf(pending, sizeof(pending), "%s", trial);
+    }
+  }
+  if (pending[0]) {
+    int width = pxWidth(canvas, pending, 1);
+    drawPx(canvas, center - width / 2, y, pending, 1, color);
+    y += 11;
+  }
+  return y;
+}
+
+int selectAt(int x, int y) {
+  if (y < 100 || y >= kSelectLabelY + kSelectLabelH) {
+    return -1;
+  }
+  if (x < 0 || x >= kScreenW) {
+    return -1;
+  }
+  return x / 80;
+}
+
+// 1 is BACK, 2 is CONFIRM.
+int selectInfoAt(int x, int y) {
+  if (y < 182 || y >= 204) {
+    return 0;
+  }
+  if (x >= 44 && x < 148) {
+    return 1;
+  }
+  if (x >= 172 && x < 276) {
+    return 2;
+  }
+  return 0;
+}
+
+void drawSelectInfo(M5Canvas &canvas, int index, bool hop) {
+  drawLimeBox(canvas, 30, 28, 259, 185, limestone_fill);
+  int feet = hop ? 114 : 116;
+  blitSprite(canvas, selectPixels(index, hop), 120, feet - kSpriteH, false);
+  int nameW = pxWidth(canvas, kSelectNames[index], 1);
+  drawPx(canvas, 160 - nameW / 2, 126, kSelectNames[index], 1, kName);
+  int kindW = pxWidth(canvas, kSelectKinds[index], 1);
+  drawPx(canvas, 160 - kindW / 2, 138, kSelectKinds[index], 1, kKindInk);
+  int textY = drawFitLine(canvas, 160, 154, 240, kSelectBlurbs[index][0], kPaper);
+  drawFitLine(canvas, 160, textY, 240, kSelectBlurbs[index][1], kPaper);
+  drawLimeBox(canvas, 44, 182, 104, 22, limestone_fill);
+  drawLimeBox(canvas, 172, 182, 104, 22, limestone_confirm);
+  drawCentered(canvas, 44, 148, 189, "BACK", kPaper);
+  drawCentered(canvas, 172, 276, 189, "CONFIRM", kConfirmInk);
+}
+
+void drawSelect(M5Canvas &canvas, uint32_t now, int infoIndex) {
+  canvas.pushImage(0, 0, kScreenW, kScreenH, cave_select_bg);
+  bool hop = ((now / 420) % 2) == 1;
+  int bob = hop ? 2 : 0;
+  uint16_t shade = rgb565(28, 18, 8);
+  for (int i = 0; i < 4; i++) {
+    int x = kSelectXs[i];
+    canvas.fillRectAlpha(x - 16, kSelectFeet - 4, 32, 4, 100, shade);
+    canvas.fillRectAlpha(x - 10, kSelectFeet - 6, 20, 3, 70, shade);
+    blitSprite(canvas, selectPixels(i, hop), x - kSpriteW / 2, kSelectFeet - bob - kSpriteH, false);
+    int labelX = x - kSelectLabelW / 2;
+    drawLimeBox(canvas, labelX, kSelectLabelY, kSelectLabelW, kSelectLabelH, limestone_fill);
+    int textW = pxWidth(canvas, kSelectNames[i], 1);
+    drawPx(canvas, labelX + (kSelectLabelW - textW) / 2, kSelectLabelY + 5, kSelectNames[i], 1, kPaper);
+  }
+  drawLimeBox(canvas, 70, 6, 180, 20, limestone_fill);
+  drawCentered(canvas, 70, 250, 12, "CHOOSE CLIMBER", kName);
+  if (infoIndex >= 0) {
+    canvas.fillRectAlpha(0, 0, kScreenW, kScreenH, 130, rgb565(0, 0, 0));
+    drawSelectInfo(canvas, infoIndex, hop);
+  }
+  canvas.pushSprite(0, 0);
 }
