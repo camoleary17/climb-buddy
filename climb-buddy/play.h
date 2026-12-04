@@ -55,6 +55,21 @@ const uint16_t kButton = rgb565(44, 50, 66);
 const uint16_t kAttempt = rgb565(90, 150, 230);
 const uint16_t kSend = rgb565(90, 200, 120);
 
+// Art arrays and kClear are native RGB565 from rgb565() in anim.h.
+// LGFXBase::create_pc(const uint16_t*) calls create_pc(data, _swapBytes).
+// _swapBytes defaults to false, and that overload reads the pointer as
+// swap565_t. A 16-bit sprite buffer is rgb565_2Byte, so a swap565_t source
+// is copied with no getSwap16 and the bytes land backwards (red becomes blue).
+// setSwapBytes(true) makes create_pc select rgb565_t. color_convert<swap565_t,
+// rgb565_t> is getSwap16, the same swap drawPixel already applies to rgb565()
+// fills, text, and the rock-border tiles, so those stay as they are.
+// Sprites pass kClear through create_pc_tr(const uint16_t*, const uint16_t&,
+// true), which getSwap16s the key, then create_pc_rawtr getSwap16s it back,
+// so 0xF81F still matches magenta. The GFXfont blit never reads _swapBytes.
+void useNativeRgb565(M5Canvas &canvas) {
+  canvas.setSwapBytes(true);
+}
+
 void blitSprite(M5Canvas &canvas, const uint16_t *pixels, int x, int y, bool flip) {
   if (!flip && x >= 0 && y >= 0 && x + kSpriteW <= kScreenW && y + kSpriteH <= kScreenH) {
     canvas.pushImage(x, y, kSpriteW, kSpriteH, pixels, kClear);
@@ -842,6 +857,7 @@ void drawWorld(M5Canvas &canvas, int whoIndex, int happiness, bool picking, uint
 
   bool sending = !picking && gAct != kActIdle;
   const uint16_t *background = who.backgrounds[sending ? kMoodHappy : mood];
+  // Same byte order as blitSprite. useNativeRgb565() selects rgb565_t.
   canvas.pushImage(0, kSceneTop, kBgW, kBgH, background);
 
   int x = who.homeX;
