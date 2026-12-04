@@ -158,6 +158,8 @@ def main():
         convert_animal(animal)
     from make_ui import main as make_ui
     make_ui()
+    from font_to_gfx import main as make_font
+    make_font()
     print("Done. Flash arrays are in climb-buddy/generated/.")
 
 

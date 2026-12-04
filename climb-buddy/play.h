@@ -8,6 +8,7 @@
 #include <M5Unified.h>
 #include "characters.h"
 #include "generated/ui_art.h"
+#include "generated/press_start_2p.h"
 
 const int kScreenW = 320;
 const int kScreenH = 240;
@@ -29,6 +30,19 @@ const int kOverlayNone = 0;
 const int kOverlayLog = 1;
 const int kOverlaySummary = 2;
 const int kOverlayClock = 3;
+
+// One panel size for the log, the summary, and the clock. The rows are
+// tall enough to tap. play.h and the sketch both use these numbers.
+const int kPanelX = 16;
+const int kPanelY = 20;
+const int kPanelW = 288;
+const int kPanelH = 180;
+const int kLogTitleH = 20;
+const int kLogRowH = 24;
+const int kLogRows = 6;
+const int kClockTitleH = 20;
+const int kClockRowH = 24;
+const int kClockFields = 5;
 
 int gAct = kActIdle;
 uint32_t gActStart = 0;
@@ -115,39 +129,67 @@ void drawRain(M5Canvas &canvas, uint32_t now) {
   }
 }
 
+void drawPx(M5Canvas &canvas, int x, int top, const char *text, int scale, uint16_t color) {
+  canvas.setFont(&PressStart2P);
+  canvas.setTextSize(scale);
+  int baseline = top + 8 * scale;
+  canvas.setTextColor(rgb565(12, 8, 6));
+  canvas.setCursor(x + 1, baseline + 1);
+  canvas.print(text);
+  canvas.setTextColor(color);
+  canvas.setCursor(x, baseline);
+  canvas.print(text);
+}
+
+int pxWidth(M5Canvas &canvas, const char *text, int scale) {
+  canvas.setFont(&PressStart2P);
+  canvas.setTextSize(scale);
+  return canvas.textWidth(text);
+}
+
 void drawStatus(M5Canvas &canvas, const Character &who, int happiness) {
   canvas.fillRect(0, 0, kScreenW, kSceneTop, kInk);
-  canvas.setTextSize(1);
-  canvas.setTextColor(kPaper);
-  canvas.setCursor(4, 6);
-  canvas.print("HAPPY");
+  drawPx(canvas, 4, 6, "HAPPY", 1, kPaper);
 
-  int barX = 40;
-  canvas.fillRect(barX, 6, 82, 8, kTrack);
+  int barX = 48;
+  canvas.fillRect(barX, 6, 70, 8, kTrack);
   uint16_t fill = rgb565(110, 140, 200);
   if (happiness >= 60) {
     fill = rgb565(232, 72, 96);
   } else if (happiness >= 35) {
     fill = rgb565(240, 180, 60);
   }
-  int width = (79 * happiness) / 100;
+  int width = (68 * happiness) / 100;
   if (width > 0) {
     canvas.fillRect(barX + 1, 7, width, 6, fill);
   }
-  canvas.setCursor(barX + 86, 6);
-  canvas.printf("%d", happiness);
+  char number[8];
+  snprintf(number, sizeof(number), "%d", happiness);
+  drawPx(canvas, barX + 74, 6, number, 1, kPaper);
 
-  int nameWidth = strlen(who.name) * 6;
-  canvas.setTextColor(kName);
-  canvas.setCursor(kScreenW - 6 - nameWidth, 6);
-  canvas.print(who.name);
+  int nameWidth = pxWidth(canvas, who.name, 1);
+  drawPx(canvas, kScreenW - 4 - nameWidth, 6, who.name, 1, kName);
 }
 
-const uint16_t *rockFor(int theme) {
-  if (theme == 1) return kip_rock;
-  if (theme == 2) return craggy_rock;
-  if (theme == 3) return momo_rock;
-  return dusty_rock;
+const uint16_t *btnSheet(int theme) {
+  if (theme == 1) return kip_btn;
+  if (theme == 2) return craggy_btn;
+  if (theme == 3) return momo_btn;
+  return dusty_btn;
+}
+
+const uint16_t *panelSheet(int theme) {
+  if (theme == 1) return kip_panel;
+  if (theme == 2) return craggy_panel;
+  if (theme == 3) return momo_panel;
+  return dusty_panel;
+}
+
+uint16_t themeFill(int theme) {
+  if (theme == 1) return kip_fill;
+  if (theme == 2) return craggy_fill;
+  if (theme == 3) return momo_fill;
+  return dusty_fill;
 }
 
 uint16_t scale565(uint16_t color, int numer, int denom) {
@@ -160,69 +202,61 @@ uint16_t scale565(uint16_t color, int numer, int denom) {
   return (uint16_t)((r << 11) | (g << 5) | b);
 }
 
-void printOutlined(M5Canvas &canvas, int x, int y, const char *text, int size, uint16_t fill) {
-  canvas.setTextSize(size);
-  canvas.setTextColor(rgb565(24, 16, 12));
-  for (int dy = -1; dy <= 1; dy++) {
-    for (int dx = -1; dx <= 1; dx++) {
-      if (dx == 0 && dy == 0) continue;
-      canvas.setCursor(x + dx, y + dy);
-      canvas.print(text);
+void blitSheet(M5Canvas &canvas, const uint16_t *sheet, int sheetW,
+               int sx, int sy, int sw, int sh, int dx, int dy) {
+  for (int row = 0; row < sh; row++) {
+    for (int col = 0; col < sw; col++) {
+      canvas.drawPixel(dx + col, dy + row, sheet[(sy + row) * sheetW + (sx + col)]);
     }
   }
-  canvas.setTextColor(fill);
-  canvas.setCursor(x, y);
-  canvas.print(text);
 }
 
-// A chiseled slab. pressed shifts the face down and darkens it.
-void drawRockSlab(M5Canvas &canvas, int theme, int x, int y, int w, int h, bool pressed) {
-  const uint16_t *tile = rockFor(theme);
-  int shift = pressed ? 2 : 0;
-  canvas.fillRect(x, y, w, h, kInk);
+// 9-slice. corner is the slice, edge is the repeating run stored in the sheet.
+void drawFrame(M5Canvas &canvas, const uint16_t *sheet, int sheetW, int corner, int edge,
+               int x, int y, int w, int h) {
+  int x1 = x + w - corner;
+  int y1 = y + h - corner;
+  int ex = corner + edge;
   canvas.startWrite();
-  for (int row = 0; row < h - shift; row++) {
-    for (int col = 0; col < w; col++) {
-      uint16_t color = tile[((row & 31) * kUiTile) + (col & 31)];
-      if (pressed) {
-        color = scale565(color, 3, 4);
-      } else if (row < 2) {
-        color = scale565(color, 5, 4);
-      } else if (row >= h - shift - 2) {
-        color = scale565(color, 1, 2);
-      }
-      canvas.drawPixel(x + col, y + shift + row, color);
-    }
+  blitSheet(canvas, sheet, sheetW, 0, 0, corner, corner, x, y);
+  blitSheet(canvas, sheet, sheetW, ex, 0, corner, corner, x1, y);
+  blitSheet(canvas, sheet, sheetW, 0, ex, corner, corner, x, y1);
+  blitSheet(canvas, sheet, sheetW, ex, ex, corner, corner, x1, y1);
+  for (int px = x + corner; px < x1; ) {
+    int n = edge;
+    if (px + n > x1) n = x1 - px;
+    blitSheet(canvas, sheet, sheetW, corner, 0, n, corner, px, y);
+    blitSheet(canvas, sheet, sheetW, corner, ex, n, corner, px, y1);
+    px += n;
   }
-  // Craggy's moss sits on the rim of the whole slab, not inside the tile,
-  // so a tall panel does not grow a grid of green stripes.
-  if (theme == 2) {
-    for (int row = 0; row < h - shift; row++) {
-      for (int col = 0; col < w; col++) {
-        bool edge = col < 3 || col >= w - 3 || row < 3 || row >= (h - shift) - 3;
-        if (!edge) continue;
-        int green = 96 + ((col * 3 + row) % 5) * 8;
-        uint16_t color = rgb565(48, green, 42);
-        if (pressed) {
-          color = scale565(color, 3, 4);
-        } else if (row < 2) {
-          color = scale565(color, 5, 4);
-        } else if (row >= h - shift - 2) {
-          color = scale565(color, 1, 2);
-        }
-        canvas.drawPixel(x + col, y + shift + row, color);
-      }
-    }
+  for (int py = y + corner; py < y1; ) {
+    int n = edge;
+    if (py + n > y1) n = y1 - py;
+    blitSheet(canvas, sheet, sheetW, 0, corner, corner, n, x, py);
+    blitSheet(canvas, sheet, sheetW, ex, corner, corner, n, x1, py);
+    py += n;
   }
   canvas.endWrite();
 }
 
+void drawFill(M5Canvas &canvas, int theme, int x, int y, int w, int h, int frame, bool pressed) {
+  uint16_t fill = themeFill(theme);
+  if (pressed) {
+    fill = scale565(fill, 3, 4);
+  }
+  canvas.fillRect(x, y, w, h, fill);
+  uint16_t shadow = scale565(fill, 2, 3);
+  canvas.drawFastHLine(x + frame, y + frame, w - frame * 2, shadow);
+  canvas.drawFastVLine(x + frame, y + frame, h - frame * 2, shadow);
+}
+
 void drawRockButton(M5Canvas &canvas, int theme, int x, int y, int w, int h, const char *label, bool pressed) {
-  drawRockSlab(canvas, theme, x, y, w, h, pressed);
-  int textWidth = strlen(label) * 12;
+  drawFill(canvas, theme, x, y, w, h, kBtnSlice, pressed);
+  drawFrame(canvas, btnSheet(theme), kBtnSheet, kBtnSlice, kBtnEdge, x, y, w, h);
+  int textWidth = pxWidth(canvas, label, 1);
   int textX = x + (w - textWidth) / 2;
-  int textY = y + (h - 16) / 2 + (pressed ? 2 : 0);
-  printOutlined(canvas, textX, textY, label, 2, kPaper);
+  int textTop = y + (h - 8) / 2 + (pressed ? 1 : 0);
+  drawPx(canvas, textX, textTop, label, 1, pressed ? kName : kPaper);
 }
 
 void drawButtons(M5Canvas &canvas, int theme, bool picking, int pressed) {
@@ -244,70 +278,68 @@ void drawButtons(M5Canvas &canvas, int theme, bool picking, int pressed) {
   }
 }
 
-void drawRockPanel(M5Canvas &canvas, int theme, int x, int y, int w, int h) {
-  drawRockSlab(canvas, theme, x, y, w, h, false);
+void drawPanel(M5Canvas &canvas, int theme, int x, int y, int w, int h) {
+  drawFill(canvas, theme, x, y, w, h, kPanelSlice, false);
+  drawFrame(canvas, panelSheet(theme), kPanelSheet, kPanelSlice, kPanelEdge, x, y, w, h);
 }
 
 void drawLogMenu(M5Canvas &canvas, int theme) {
   const char *items[] = {"Warm-up", "Training", "Endurance", "Rest", "End session", "Done"};
-  int x = 36;
-  int y = 36;
-  int w = 248;
-  int h = 156;
-  drawRockPanel(canvas, theme, x, y, w, h);
-  printOutlined(canvas, x + 16, y + 8, "Log", 2, kName);
-  canvas.setTextSize(1);
-  for (int i = 0; i < 6; i++) {
-    int rowY = y + 32 + i * 20;
-    printOutlined(canvas, x + 16, rowY, items[i], 1, kPaper);
+  drawPanel(canvas, theme, kPanelX, kPanelY, kPanelW, kPanelH);
+  int x = kPanelX + kPanelSlice + 8;
+  int y = kPanelY + kPanelSlice;
+  drawPx(canvas, x, y + 2, "Log", 2, kName);
+  for (int i = 0; i < kLogRows; i++) {
+    int rowY = y + kLogTitleH + i * kLogRowH;
+    int textTop = rowY + (kLogRowH - 8) / 2;
+    drawPx(canvas, x, textTop, items[i], 1, kPaper);
   }
 }
 
 void drawSummary(M5Canvas &canvas, int theme, int attempts, int sends, int warm, int train, int endure, int rest, int gained) {
-  int x = 28;
-  int y = 32;
-  int w = 264;
-  int h = 160;
-  drawRockPanel(canvas, theme, x, y, w, h);
-  printOutlined(canvas, x + 12, y + 6, "Session", 2, kName);
-  canvas.setTextSize(1);
-  char line[40];
+  drawPanel(canvas, theme, kPanelX, kPanelY, kPanelW, kPanelH);
+  int x = kPanelX + kPanelSlice + 8;
+  int y = kPanelY + kPanelSlice;
+  drawPx(canvas, x, y + 2, "Session", 2, kName);
   const char *labels[] = {"Attempts", "Sends", "Warm-ups", "Training", "Endurance", "Rest"};
   int values[] = {attempts, sends, warm, train, endure, rest};
+  char line[40];
+  int row = y + kLogTitleH + 4;
   for (int i = 0; i < 6; i++) {
     snprintf(line, sizeof(line), "%s  %d", labels[i], values[i]);
-    printOutlined(canvas, x + 12, y + 28 + i * 16, line, 1, kPaper);
+    drawPx(canvas, x, row, line, 1, kPaper);
+    row += 16;
   }
   snprintf(line, sizeof(line), "Today +%d", gained);
-  printOutlined(canvas, x + 12, y + 28 + 6 * 16, line, 1, kName);
-  printOutlined(canvas, x + 12, y + h - 16, "Tap to close", 1, kPaper);
+  drawPx(canvas, x, row + 2, line, 1, kName);
+  int closeY = kPanelY + kPanelH - kPanelSlice - 14;
+  drawPx(canvas, x, closeY, "Tap to close", 1, kName);
 }
 
 void drawZzz(M5Canvas &canvas, int x, int y, uint32_t now) {
   int bob = (int)((now / 120) % 6);
-  printOutlined(canvas, x, y - bob, "z", 1, kPaper);
-  printOutlined(canvas, x + 8, y - 8 - bob, "z", 1, kPaper);
-  printOutlined(canvas, x + 16, y - 16 - bob, "Z", 1, kPaper);
+  drawPx(canvas, x, y - bob, "z", 1, kPaper);
+  drawPx(canvas, x + 10, y - 10 - bob, "z", 1, kPaper);
+  drawPx(canvas, x + 20, y - 20 - bob, "Z", 1, kPaper);
 }
 
 void drawClock(M5Canvas &canvas, int theme, int year, int month, int day, int hour, int minute) {
-  int x = 28;
-  int y = 28;
-  drawRockPanel(canvas, theme, x, y, 264, 156);
-  printOutlined(canvas, x + 12, y + 6, "Set clock", 2, kName);
-  canvas.setTextSize(1);
-  char line[40];
-  snprintf(line, sizeof(line), "Year  %d", year);
-  printOutlined(canvas, x + 12, y + 32, line, 1, kPaper);
-  snprintf(line, sizeof(line), "Month %d", month);
-  printOutlined(canvas, x + 12, y + 50, line, 1, kPaper);
-  snprintf(line, sizeof(line), "Day   %d", day);
-  printOutlined(canvas, x + 12, y + 68, line, 1, kPaper);
-  snprintf(line, sizeof(line), "Hour  %d", hour);
-  printOutlined(canvas, x + 12, y + 86, line, 1, kPaper);
-  snprintf(line, sizeof(line), "Min   %d", minute);
-  printOutlined(canvas, x + 12, y + 104, line, 1, kPaper);
-  printOutlined(canvas, x + 12, y + 128, "Left -   Right +   SAVE", 1, kName);
+  drawPanel(canvas, theme, kPanelX, kPanelY, kPanelW, kPanelH);
+  int x = kPanelX + kPanelSlice + 8;
+  int y = kPanelY + kPanelSlice;
+  drawPx(canvas, x, y + 2, "Set clock", 2, kName);
+  int values[] = {year, month, day, hour, minute};
+  const char *names[] = {"Year", "Month", "Day", "Hour", "Min"};
+  char line[24];
+  for (int i = 0; i < kClockFields; i++) {
+    int rowY = y + kClockTitleH + i * kClockRowH;
+    int textTop = rowY + (kClockRowH - 8) / 2;
+    snprintf(line, sizeof(line), "%s  %d", names[i], values[i]);
+    drawPx(canvas, x, textTop, line, 1, kPaper);
+  }
+  int saveY = y + kClockTitleH + kClockFields * kClockRowH;
+  int textTop = saveY + (kClockRowH - 8) / 2;
+  drawPx(canvas, x, textTop, "Left -  Right +  SAVE", 1, kName);
 }
 
 int tickOf(uint32_t now) {

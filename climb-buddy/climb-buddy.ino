@@ -130,17 +130,18 @@ void logMenuItem(int row) {
 }
 
 int logRowAt(int y) {
-  int top = 36 + 32;
-  if (y < top || y >= top + 6 * 20) {
+  int top = kPanelY + kPanelSlice + kLogTitleH;
+  if (y < top || y >= top + kLogRows * kLogRowH) {
     return -1;
   }
-  return (y - top) / 20;
+  return (y - top) / kLogRowH;
 }
 
 void nudgeClock(int y, int x) {
   int dir = x < kMidX ? -1 : 1;
-  int row = (y - 60) / 18;
-  if (y >= 150) {
+  int top = kPanelY + kPanelSlice + kClockTitleH;
+  int saveTop = top + kClockFields * kClockRowH;
+  if (y >= saveTop) {
     m5::rtc_date_t date(clockYear, clockMonth, clockDay, -1);
     m5::rtc_time_t time(clockHour, clockMinute, 0);
     M5.Rtc.setDateTime(&date, &time);
@@ -151,6 +152,10 @@ void nudgeClock(int y, int x) {
     overlay = kOverlayNone;
     return;
   }
+  if (y < top) {
+    return;
+  }
+  int row = (y - top) / kClockRowH;
   if (row == 0) {
     clockYear += dir;
     if (clockYear < 2024) clockYear = 2024;

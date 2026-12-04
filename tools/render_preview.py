@@ -19,6 +19,17 @@ ART = ROOT / "art"
 OUT = ROOT / "sprites" / "previews"
 FONT = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 8)
 FONT_BTN = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 16)
+PIXEL = ImageFont.truetype(str(ROOT / "fonts" / "PressStart2P-Regular.ttf"), 8)
+PIXEL2 = ImageFont.truetype(str(ROOT / "fonts" / "PressStart2P-Regular.ttf"), 16)
+PAPER = (244, 240, 230)
+GOLD = (255, 220, 150)
+INK = (12, 8, 6)
+FILLS = {
+    "dusty": (78, 38, 26),
+    "kip": (42, 48, 56),
+    "craggy": (38, 50, 44),
+    "momo": (70, 54, 42),
+}
 
 W, H = 320, 240
 TOP = 20
@@ -234,49 +245,70 @@ def confetti(draw, cx, feet, tick):
         draw.rectangle([x, TOP + y, x + 1, TOP + y + 1], fill=cols[i % 5])
 
 
+def px_text(draw, x, y, text, font, fill):
+    draw.text((x + 1, y + 1), text, font=font, fill=INK, anchor="lt")
+    draw.text((x, y), text, font=font, fill=fill, anchor="lt")
+
+
+def paste_sheet(dst, sheet, sx, sy, sw, sh, dx, dy):
+    dst.paste(sheet.crop((sx, sy, sx + sw, sy + sh)), (dx, dy))
+
+
+def stone_frame(image, sheet, corner, edge, x, y, w, h, fill):
+    draw = ImageDraw.Draw(image)
+    draw.rectangle([x, y, x + w - 1, y + h - 1], fill=fill)
+    shadow = tuple(max(0, c - 30) for c in fill)
+    draw.line([(x + corner, y + corner), (x + w - corner - 1, y + corner)], fill=shadow)
+    draw.line([(x + corner, y + corner), (x + corner, y + h - corner - 1)], fill=shadow)
+    ex = corner + edge
+    paste_sheet(image, sheet, 0, 0, corner, corner, x, y)
+    paste_sheet(image, sheet, ex, 0, corner, corner, x + w - corner, y)
+    paste_sheet(image, sheet, 0, ex, corner, corner, x, y + h - corner)
+    paste_sheet(image, sheet, ex, ex, corner, corner, x + w - corner, y + h - corner)
+    px = x + corner
+    while px < x + w - corner:
+        n = min(edge, x + w - corner - px)
+        paste_sheet(image, sheet, corner, 0, n, corner, px, y)
+        paste_sheet(image, sheet, corner, ex, n, corner, px, y + h - corner)
+        px += n
+    py = y + corner
+    while py < y + h - corner:
+        n = min(edge, y + h - corner - py)
+        paste_sheet(image, sheet, 0, corner, corner, n, x, py)
+        paste_sheet(image, sheet, ex, corner, corner, n, x + w - corner, py)
+        py += n
+
+
+def theme_of(name):
+    return {"Dusty": "dusty", "Kip": "kip", "Craggy": "craggy", "Momo": "momo"}.get(name, "dusty")
+
+
 def chrome(image, name, happiness, picking=False):
     draw = ImageDraw.Draw(image)
     draw.rectangle([0, 0, W, TOP - 1], fill=(24, 28, 38))
-    draw.text((4, 6), "HAPPY", font=FONT, fill=(236, 236, 226))
-    draw.rectangle([40, 6, 121, 13], fill=(60, 64, 78))
+    px_text(draw, 4, 6, "HAPPY", PIXEL, PAPER)
+    draw.rectangle([48, 6, 117, 13], fill=(60, 64, 78))
     if happiness >= 60:
         fill = (232, 72, 96)
     elif happiness >= 35:
         fill = (240, 180, 60)
     else:
         fill = (110, 140, 200)
-    width = (79 * happiness) // 100
+    width = (68 * happiness) // 100
     if width:
-        draw.rectangle([41, 7, 41 + width - 1, 12], fill=fill)
-    draw.text((126, 6), str(happiness), font=FONT, fill=(236, 236, 226))
-    draw.text((W - 6 - len(name) * 6, 6), name, font=FONT, fill=(255, 214, 120))
+        draw.rectangle([49, 7, 49 + width - 1, 12], fill=fill)
+    px_text(draw, 122, 6, str(happiness), PIXEL, PAPER)
+    px_text(draw, W - 4 - len(name) * 8, 6, name, PIXEL, GOLD)
     draw.rectangle([0, 200, W, H], fill=(24, 28, 38))
     labels = ("PREV", "PICK", "NEXT") if picking else ("ATTEMPT", "LOG", "SEND")
-    theme = {"Dusty": "dusty", "Kip": "kip", "Craggy": "craggy", "Momo": "momo"}.get(name, "dusty")
-    tile_path = ART / "ui" / ("%s_rock.png" % theme)
-    tile = Image.open(tile_path).convert("RGB") if tile_path.is_file() else None
+    theme = theme_of(name)
+    sheet = Image.open(ART / "ui" / ("%s_btn.png" % theme)).convert("RGB")
     for i, label in enumerate(labels):
         x = 4 + i * 106
         w = (W - x - 4) if i == 2 else 100
-        slab = Image.new("RGB", (w, 32))
-        if tile is not None:
-            for row in range(32):
-                for col in range(w):
-                    slab.putpixel((col, row), tile.getpixel((col & 31, row & 31)))
-        image.paste(slab, (x, 204))
-        draw.line([(x, 204), (x + w - 1, 204)], fill=(255, 236, 210))
-        draw.line([(x, 205), (x + w - 1, 205)], fill=(255, 220, 180))
-        draw.line([(x, 234), (x + w - 1, 234)], fill=(40, 28, 20))
-        draw.line([(x, 235), (x + w - 1, 235)], fill=(24, 16, 12))
-        if theme == "craggy":
-            moss = (52, 118, 46)
-            draw.rectangle([x, 204, x + 2, 235], fill=moss)
-            draw.rectangle([x + w - 3, 204, x + w - 1, 235], fill=moss)
-            draw.rectangle([x, 204, x + w - 1, 206], fill=moss)
-            draw.rectangle([x, 233, x + w - 1, 235], fill=moss)
-        tw = len(label) * 10
-        draw.text((x + (w - tw) // 2, 210), label, font=FONT_BTN, fill=(24, 16, 12))
-        draw.text((x + (w - tw) // 2 - 1, 209), label, font=FONT_BTN, fill=(244, 241, 234))
+        stone_frame(image, sheet, 6, 48, x, 204, w, 32, FILLS[theme])
+        tw = len(label) * 8
+        px_text(draw, x + (w - tw) // 2, 204 + 12, label, PIXEL, PAPER)
 
 
 def mix(a, b, t, span):
@@ -550,51 +582,37 @@ def main():
 
     # Log menu and session summary, one per rock theme, over the happy scene.
     menu = ["Warm-up", "Training", "Endurance", "Rest", "End session", "Done"]
-    summary_lines = ["Attempts  4", "Sends  2", "Warm-ups  1", "Training  1", "Endurance  0", "Rest  1", "Today +24"]
-    for who, stills in zip(CAST, stills):
+    summary_lines = ["Attempts  4", "Sends  2", "Warm-ups  1", "Training  1", "Endurance  0", "Rest  1"]
+    bars = Image.new("RGB", (W * 3, 40 * 4 * 3), (16, 18, 24))
+    for index, (who, row) in enumerate(zip(CAST, stills)):
         theme = PREFIX[who[0]]
-        base = stills[2].copy()
+        panel = Image.open(ART / "ui" / ("%s_panel.png" % theme)).convert("RGB")
+        base = row[2].copy()
+        stone_frame(base, panel, 8, 64, 16, 20, 288, 180, FILLS[theme])
         pen = ImageDraw.Draw(base)
-        pen.rectangle([36, 36, 283, 191], fill=(90, 70, 50))
-        tile = Image.open(ART / "ui" / ("%s_rock.png" % theme)).convert("RGB")
-        panel = Image.new("RGB", (248, 156))
-        for row in range(156):
-            for col in range(248):
-                panel.putpixel((col, row), tile.getpixel((col & 31, row & 31)))
-        base.paste(panel, (36, 36))
-        if theme == "craggy":
-            moss = (52, 118, 46)
-            pen.rectangle([36, 36, 38, 191], fill=moss)
-            pen.rectangle([281, 36, 283, 191], fill=moss)
-            pen.rectangle([36, 36, 283, 38], fill=moss)
-            pen.rectangle([36, 189, 283, 191], fill=moss)
-        pen.text((52, 44), "Log", font=FONT_BTN, fill=(255, 214, 120))
+        px_text(pen, 32, 30, "Log", PIXEL2, GOLD)
         for i, item in enumerate(menu):
-            pen.text((52, 70 + i * 20), item, font=FONT, fill=(244, 241, 234))
+            px_text(pen, 32, 48 + i * 24 + 8, item, PIXEL, PAPER)
         log_path = OUT / ("%s-log.png" % theme)
         base.save(log_path)
         print("wrote", log_path)
 
-        base = stills[2].copy()
+        base = row[2].copy()
+        stone_frame(base, panel, 8, 64, 16, 20, 288, 180, FILLS[theme])
         pen = ImageDraw.Draw(base)
-        panel = Image.new("RGB", (264, 160))
-        for row in range(160):
-            for col in range(264):
-                panel.putpixel((col, row), tile.getpixel((col & 31, row & 31)))
-        base.paste(panel, (28, 32))
-        if theme == "craggy":
-            moss = (52, 118, 46)
-            pen.rectangle([28, 32, 30, 191], fill=moss)
-            pen.rectangle([289, 32, 291, 191], fill=moss)
-            pen.rectangle([28, 32, 291, 34], fill=moss)
-            pen.rectangle([28, 189, 291, 191], fill=moss)
-        pen.text((40, 38), "Session", font=FONT_BTN, fill=(255, 214, 120))
+        px_text(pen, 32, 30, "Session", PIXEL2, GOLD)
         for i, item in enumerate(summary_lines):
-            pen.text((40, 62 + i * 16), item, font=FONT, fill=(244, 241, 234))
-        pen.text((40, 176), "Tap to close", font=FONT, fill=(255, 214, 120))
+            px_text(pen, 32, 52 + i * 16, item, PIXEL, PAPER)
+        px_text(pen, 32, 52 + 6 * 16 + 2, "Today +24", PIXEL, GOLD)
+        px_text(pen, 32, 20 + 180 - 8 - 14, "Tap to close", PIXEL, GOLD)
         sum_path = OUT / ("%s-summary.png" % theme)
         base.save(sum_path)
         print("wrote", sum_path)
+
+        strip = row[2].crop((0, 200, W, 240)).resize((W * 3, 40 * 3), Image.NEAREST)
+        bars.paste(strip, (0, index * 40 * 3))
+    bars.save(OUT / "buttons.png")
+    print("wrote", OUT / "buttons.png")
 
 
 if __name__ == "__main__":
