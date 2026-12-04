@@ -103,7 +103,10 @@ TOPS = {}
 
 def cache():
     for animal, *_ in CAST:
-        for pose in ("happy", "happy_hop", "okay", "okay_alt", "sad", "sad_alt", "send_climb", "send_cheer"):
+        for path in sorted((ART / "sprites").glob(animal + "_*.png")):
+            pose = path.stem[len(animal) + 1:]
+            if pose.rsplit("_", 1)[-1].isdigit():
+                continue
             pixels, top = load_sprite(animal, pose)
             SPR[(animal, pose)] = pixels
             TOPS[(animal, pose)] = top
@@ -145,20 +148,24 @@ def idle(who, mood, now):
     tick = (now // TICK) % 32
     x, feet, flip, pose = home[0], home[1], False, "happy"
     if mood == "sad":
-        pose = "sad" if tick < 20 else "sad_alt"
-        feet += 1 if (tick // 6) % 2 else 0
+        if okay_style == 3:
+            slump = tick < 22
+            pose = "sad_alt" if slump else "sad"
+            feet += 1 if slump and (tick // 6) % 2 else 0
+        else:
+            pose = "sad" if tick < 20 else "sad_alt"
+            feet += 1 if (tick // 6) % 2 else 0
         return x, feet, flip, pose, False
     if mood == "okay":
         if okay_style == 1:
-            phase = (now % 5000) / 5000.0
+            phase = (now % 4000) / 4000.0
             wave = 0.5 - 0.5 * math.cos(phase * math.tau)
-            span = (pace[1] - pace[0]) - 40
-            x = pace[0] + 20 + int(span * wave)
+            x = pace[0] + int((pace[1] - pace[0]) * wave)
             flip = math.sin(phase * math.tau) <= 0
             pose = "okay_alt" if (tick // 2) % 2 else "okay"
             return x, feet, flip, pose, False
         if okay_style == 3:
-            alt = tick >= 16
+            alt = tick < 20
         elif okay_style == 2:
             alt = 18 <= tick <= 27
         else:
@@ -168,12 +175,14 @@ def idle(who, mood, now):
     wave = 0.5 - 0.5 * math.cos(phase * math.tau)
     moving_right = math.sin(phase * math.tau) > 0
     if in_place:
-        x = home[0] + int(10 * math.sin(phase * math.tau))
+        sway = 4 if animal == "monkey" else 10
+        x = home[0] + int(sway * math.sin(phase * math.tau))
     else:
         x = pace[0] + int((pace[1] - pace[0]) * wave)
-        flip = not moving_right
+        flip = moving_right if animal == "gecko" else not moving_right
     hop_phase = tick % 4
-    hop = abs(math.sin(math.pi * hop_phase / 4)) * 7
+    scale = 0.6 if animal == "monkey" else 1.0
+    hop = abs(math.sin(math.pi * hop_phase / 4)) * 7 * scale
     feet = home[1] - int(hop)
     pose = "happy_hop" if hop_phase in (1, 2) else "happy"
     heart = 8 <= (tick % 16) <= 13
@@ -249,42 +258,218 @@ def chrome(draw, name, happiness, picking=False):
         draw.text((x + 18, 210), label, font=FONT_BTN, fill=(240, 240, 232))
 
 
+def mix(a, b, t, span):
+    if span <= 0:
+        return b
+    return a + (b - a) * t // span
+
+
+def goat_hop(step, steps, arc, a, b):
+    poses = ["crouch", "leap", "scramble", "scramble_alt", "land"] if steps == 5 else ["crouch", "leap", "scramble_alt", "land"]
+    last = steps - 1
+    u = step / last
+    if step == 0:
+        x, y = a
+    elif step == last:
+        x, y = b
+    else:
+        x = a[0] + (b[0] - a[0]) * u
+        y = a[1] + (b[1] - a[1]) * u - arc * math.sin(math.pi * u)
+    return int(x), int(y), b[0] < a[0], poses[step]
+
+
+def action_step(who, act, frame):
+    """Match play.h. Returns (x, y, flip, hang, pose, confetti) or None when finished."""
+    animal, _, home, _, _, _, _, climb, top, _ = who
+    sx, sy = home
+
+    def pt(i):
+        return climb[i]
+
+    if animal == "gecko" and act == "try":
+        if frame < 8:
+            return mix(sx, pt(0)[0], frame, 7), sy, False, False, "happy" if frame % 2 else "okay", False
+        frame -= 8
+        if frame < 7:
+            poses = ["cling", "cling_reach_r", "cling_reach_l", "cling_jam", "cling_jam", "cling_slip", "cling_slip"]
+            up = [0, 6, 12, 18, 18, 8, 0]
+            return pt(0)[0], pt(0)[1] - up[frame], False, False, poses[frame], False
+        frame -= 7
+        if frame < 6:
+            return mix(pt(0)[0], sx + 20, frame, 5), sy, True, False, "sad" if frame < 3 else "okay", False
+        return None
+    if animal == "monkey" and act == "try":
+        if frame < 6:
+            return sx, sy, False, False, "okay" if frame < 4 else "happy", False
+        frame -= 6
+        if frame < 7:
+            poses = ["hang", "hang_reach_r", "hang_reach_l", "hang_strain", "hang_strain", "hang_one", "hang_sad"]
+            drop = [0, -8, -16, -16, -14, -4, 6]
+            return pt(0)[0], pt(0)[1] + drop[frame], False, True, poses[frame], False
+        frame -= 7
+        if frame < 6:
+            return sx, sy, False, False, "sad_alt" if frame < 3 else "okay", False
+        return None
+    if animal == "boulder" and act == "try":
+        if frame < 8:
+            return mix(sx, pt(0)[0] - 24, frame, 7), sy, False, False, "okay", False
+        frame -= 8
+        if frame < 6:
+            dx = [0, 4, 8, 10, 8, 4]
+            dy = [0, -8, -14, -14, -6, 0]
+            return pt(1)[0] - 16 + dx[frame], pt(1)[1] + dy[frame] + 2, False, False, "okay_alt" if frame == 5 else "send_climb", False
+        frame -= 6
+        if frame < 6:
+            return mix(pt(1)[0] - 12, sx + 20, frame, 5), sy, False, False, "sad" if frame < 3 else "okay", False
+        return None
+    if animal == "goat" and act == "try":
+        base, l4, n1 = pt(0), pt(1), pt(2)
+        if frame < 5:
+            return mix(sx, base[0], frame, 4), sy, True, False, "okay_alt" if frame % 2 else "okay", False
+        frame -= 5
+        if frame < 5:
+            x, y, flip, pose = goat_hop(frame, 5, 9, base, l4)
+            return x, y, flip, False, pose, False
+        frame -= 5
+        if frame == 0:
+            return l4[0], l4[1], False, False, "happy", False
+        frame -= 1
+        if frame < 5:
+            x, y, flip, pose = goat_hop(frame, 5, 9, l4, n1)
+            return x, y, flip, False, pose, False
+        frame -= 5
+        if frame < 2:
+            return n1[0] + 1, n1[1] - 1, True, False, "land" if frame == 0 else "scramble", False
+        frame -= 2
+        if frame < 3:
+            dx, dy = [(-3, 6), (-7, 16), (-10, 26)][frame]
+            return n1[0] + dx, n1[1] + dy, True, False, "slip", False
+        frame -= 3
+        if frame == 0:
+            return l4[0] + 2, l4[1], False, False, "land", False
+        frame -= 1
+        if frame < 6:
+            return l4[0], l4[1], frame % 2 == 0, False, "dazed", False
+        frame -= 6
+        if frame < 4:
+            x, y, flip, pose = goat_hop(frame, 4, 6, l4, (sx, sy))
+            return x, y, flip, False, pose, False
+        frame -= 4
+        if frame < 3:
+            return sx, sy, True, False, "okay", False
+        return None
+    if animal == "gecko" and act == "send":
+        if frame < 5:
+            return mix(sx, pt(0)[0], frame, 4), sy - (3 if frame % 2 else 0), False, False, "happy_hop" if frame % 2 else "happy", False
+        frame -= 5
+        if frame < 12:
+            u = frame / 11.0 * 2.0
+            index = min(int(u), 1)
+            blend = u - index
+            x = pt(index)[0] + (pt(index + 1)[0] - pt(index)[0]) * blend
+            y = pt(index)[1] + (pt(index + 1)[1] - pt(index)[1]) * blend
+            poses = ["cling", "cling_reach_r", "cling_reach_l", "cling_jam"]
+            pose = "cling_reach_r" if frame % 4 == 3 else poses[frame % 4]
+            return int(x), int(y), False, False, pose, False
+        frame -= 12
+        if frame == 0:
+            return pt(3)[0], pt(3)[1], False, False, "cling_topout", False
+        if frame == 1:
+            return pt(3)[0], pt(3)[1] - 14, False, False, "cling_topout", False
+        frame -= 2
+        if frame < 18:
+            hop = abs(math.sin(math.pi * frame / 6)) * 5
+            return top[0], int(top[1] - hop), False, False, "send_cheer", True
+        return None
+    if animal == "monkey" and act == "send":
+        if frame == 0:
+            return sx, sy, False, False, "happy", False
+        if frame == 1:
+            return sx, sy - 8, False, False, "happy_hop", False
+        frame -= 2
+        if frame < 12:
+            u = frame / 11.0 * 2.0
+            index = min(int(u), 1)
+            blend = u - index
+            x = pt(index)[0] + (pt(index + 1)[0] - pt(index)[0]) * blend + 2 * math.sin(frame * 1.3)
+            y = pt(index)[1] + (pt(index + 1)[1] - pt(index)[1]) * blend
+            poses = ["hang", "hang_reach_r", "hang", "hang_reach_l"]
+            return int(x), int(y), False, True, poses[frame % 4], False
+        frame -= 12
+        if frame == 0:
+            return pt(3)[0], pt(3)[1], False, True, "hang_topout", False
+        if frame == 1:
+            return pt(3)[0], pt(3)[1] - 4, False, True, "hang_topout", False
+        frame -= 2
+        if frame < 18:
+            hop = abs(math.sin(math.pi * frame / 6)) * 4
+            return top[0], int(top[1] - hop), False, False, "send_cheer", True
+        return None
+    if animal == "goat" and act == "send":
+        if frame < 4:
+            return mix(sx, pt(0)[0], frame, 3), sy, True, False, "okay_alt" if frame % 2 else "okay", False
+        frame -= 4
+        segments = len(climb) - 1
+        if frame < segments * 6:
+            segment = frame // 6
+            step = frame % 6
+            a, b = pt(segment), pt(segment + 1)
+            if step < 5:
+                x, y, flip, pose = goat_hop(step, 5, 9, a, b)
+                return x, y, flip, False, pose, False
+            return b[0], b[1], b[0] < a[0], False, "happy", False
+        frame -= segments * 6
+        if frame < 18:
+            hop = abs(math.sin(math.pi * frame / 6)) * 4
+            return top[0], int(top[1] - hop), False, False, "cheer2", True
+        return None
+    if animal == "boulder" and act == "send":
+        if frame < 14:
+            u = frame / 13.0 * (len(climb) - 1)
+            index = min(int(u), len(climb) - 2)
+            blend = u - index
+            x = pt(index)[0] + (pt(index + 1)[0] - pt(index)[0]) * blend + 2 * math.sin(frame * 1.7)
+            y = pt(index)[1] + (pt(index + 1)[1] - pt(index)[1]) * blend
+            return int(x), int(y), False, False, "send_climb", False
+        frame -= 14
+        if frame < 18:
+            hop = abs(math.sin(math.pi * frame / 6)) * 6
+            return top[0], int(top[1] - hop), False, False, "send_cheer", True
+        return None
+    return None
+
+
 def render(who, mood, now, act="idle", act_start=0):
     animal, name, home, *_ = who
     image = Image.new("RGB", (W, H), (24, 28, 38))
     draw = ImageDraw.Draw(image)
-    sending = act in ("climb", "cheer")
-    bg_mood = "happy" if sending else mood
-    paint_bg(image, animal, bg_mood)
-    hang = False
+    frame_no = (now - act_start) // TICK if act != "idle" else 0
+    step = action_step(who, act, frame_no) if act != "idle" else None
+    if act != "idle" and step is None:
+        act = "idle"
+    sending = act != "idle"
+    paint_bg(image, animal, "happy" if sending else mood)
     if act == "idle":
         x, feet, flip, pose, show_heart = idle(who, mood, now)
-    elif act == "climb":
-        frame = min(13, (now - act_start) // TICK)
-        x, feet, flip = climb_at(who, frame)
-        pose = "send_climb"
-        hang = who[6]
-        show_heart = False
-    else:
-        cheer_tick = (now - act_start) // TICK
-        hop = abs(math.sin(math.pi * cheer_tick / 6)) * 6
-        x, feet = who[8]
-        feet = int(feet - hop)
-        flip = False
-        pose = "send_cheer"
         hang = False
+        show_confetti = False
+    else:
+        x, feet, flip, hang, pose, show_confetti = step
         show_heart = False
     blit(image, animal, pose, x, feet, flip, hang)
     if act == "idle" and mood == "sad":
         rain(draw, now)
-    if act == "idle" and show_heart:
+    if show_heart:
         rise = ((now // TICK) % 16) - 8
-        heart(draw, int(x) + 12, TOP + home[1] - 68 - rise * 2)
-    if act == "cheer":
-        confetti(draw, int(x), feet, (now - act_start) // TICK)
+        lift = 44 if animal == "goat" else 68
+        heart(draw, int(x) + 12, TOP + home[1] - lift - rise * 2)
+    if show_confetti:
+        confetti(draw, int(x), feet, frame_no)
     happiness = {"sad": 20, "okay": 50, "happy": 80}[mood]
-    if sending:
+    if act == "send":
         happiness = 90
+    elif act == "try":
+        happiness = 55
     chrome(draw, name, happiness)
     return image
 
@@ -295,11 +480,17 @@ def main():
     stills = []
     for who in CAST:
         row = []
+        send_at = 0
+        for i in range(80):
+            step = action_step(who, "send", i)
+            if step and step[4] in ("send_cheer", "cheer2"):
+                send_at = i * TICK
+                break
         for label, mood, now, act, start in (
             ("sad", "sad", 400, "idle", 0),
             ("okay", "okay", 800, "idle", 0),
             ("happy", "happy", 125, "idle", 0),
-            ("send", "happy", 14 * TICK + 3 * TICK, "cheer", 14 * TICK),
+            ("send", "happy", send_at, "send", 0),
         ):
             image = render(who, mood, now, act, start)
             path = OUT / ("%s-%s.png" % (PREFIX[who[0]], label))
@@ -311,8 +502,8 @@ def main():
             "sad": [render(who, "sad", i * 250, "idle") for i in range(8)],
             "okay": [render(who, "okay", i * 250, "idle") for i in range(8)],
             "happy": [render(who, "happy", i * 125, "idle") for i in range(16)],
-            "send": [render(who, "happy", i * TICK, "climb" if i < 14 else "cheer", 0 if i < 14 else 14 * TICK) for i in range(14)]
-            + [render(who, "happy", 14 * TICK + i * TICK, "cheer", 14 * TICK) for i in range(8)],
+            "attempt": [render(who, "happy", i * TICK, "try", 0) for i in range(40) if action_step(who, "try", i)],
+            "send": [render(who, "happy", i * TICK, "send", 0) for i in range(80) if action_step(who, "send", i)],
         }
         for label, frames in loops.items():
             path = OUT / ("%s-%s.gif" % (PREFIX[who[0]], label))

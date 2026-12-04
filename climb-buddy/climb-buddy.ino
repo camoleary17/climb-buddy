@@ -58,7 +58,7 @@ void logClimb(int x) {
   if (send) {
     beginSend();
   } else {
-    noteAttempt(characterIndex, happiness, millis());
+    beginTry();
   }
 }
 

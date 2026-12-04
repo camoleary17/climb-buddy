@@ -5,7 +5,7 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = '/workspace/climb-buddy-art/v2'
 SW, SH, TOP = 320, 240, 20          # device screen, scene starts below the 20px status bar
 FONT = '/usr/share/fonts/truetype/sand-box/google/Pixelify Sans/PixelifySans-VariableFont_wght.ttf'
-NAMES = {'gecko': 'Dusty', 'goat': 'Kip', 'boulder': 'Craggy', 'monkey': 'Momo'}
+NAMES = {'gecko': 'Dusty', 'goat': 'Kip', 'boulder': 'Crag', 'monkey': 'Momo'}
 HAPPY = {'sad': 20, 'okay': 50, 'happy': 80, 'send': 90}
 
 # Scene layout in scene coords (320x180). (cx, feet_y) unless noted.

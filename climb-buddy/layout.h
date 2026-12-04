@@ -4,25 +4,15 @@
 
 // Where each climber stands, walks, and climbs.
 //
-// These numbers are in the 320x180 background picture, not the full
-// 320x240 screen. The status bar takes the top 20 pixels and the buttons
-// take the bottom 40, and the background is drawn between them.
+// Numbers are in the 320x180 background, not the full screen.
+// Add 20 to y to get a screen coordinate (the status bar is 20 pixels).
+// home is the idle spot. paceA/paceB are the left and right of a walk.
+// climb points are in order from the ground upward.
+// top is where the cheer pose lands.
 //
-// homeX, homeFeet: center of the sprite, and the line their feet stand on.
-// paceA, paceB: left and right ends of a walk.
-// climb: x, y pairs from the ground up to the high spot. For Momo the y
-// values are the branch they hang from, not their feet.
-// topX, topFeet: where the cheer pose lands.
-//
-// Dusty's canyon, Momo's branches, and Craggy's crash pad are being
-// redrawn. When a new PNG arrives, put it in art/backgrounds/ with the
-// same name (320x180), change the numbers in this file if the footholds
-// moved, then run:
-//
-//   python3 tools/convert_art.py
-//
-// The PNG file names stay gecko, goat, boulder, and monkey.
-// boulder is Craggy.
+// Dusty and Momo climb a vertical line. Kip hops Half Dome ledge to ledge.
+// Craggy's path crosses the lavender pad and up the boulder.
+// When a new background moves a foothold, edit this file only.
 
 struct Spot {
   int16_t homeX;
@@ -33,14 +23,20 @@ struct Spot {
   int16_t topFeet;
 };
 
-const int16_t kDustyClimb[] = {160, 163, 132, 152, 102, 136, 76, 124};
-const Spot kDustySpot = {160, 163, 130, 200, 66, 122};
+// Dusty: base, mid, top of the crack, then the lip under the rim.
+const int16_t kDustyClimb[] = {160, 176, 160, 150, 160, 130, 160, 112};
+const Spot kDustySpot = {120, 172, 100, 150, 157, 69};
 
-const int16_t kKipClimb[] = {200, 114, 208, 100, 214, 86, 220, 76};
-const Spot kKipSpot = {170, 114, 110, 250, 222, 76};
+// Kip: low ledge, then each foothold up to the highest ledge.
+const int16_t kKipClimb[] = {
+  188, 133, 152, 119, 179, 104, 156, 90, 180, 77, 156, 64, 177, 53, 156, 42
+};
+const Spot kKipSpot = {196, 133, 182, 212, 156, 42};
 
-const int16_t kCraggyClimb[] = {170, 150, 185, 118, 198, 90, 210, 66};
-const Spot kCraggySpot = {95, 152, 80, 120, 214, 64};
+// Craggy: ground, pad, two steps, then the top of the boulder.
+const int16_t kCraggyClimb[] = {150, 152, 172, 141, 194, 124, 204, 100, 214, 74};
+const Spot kCraggySpot = {86, 160, 66, 112, 216, 63};
 
-const int16_t kMomoClimb[] = {84, 96, 72, 84, 62, 74, 78, 72, 98, 74};
-const Spot kMomoSpot = {80, 143, 70, 100, 112, 69};
+// Momo: hand-height on the tufas (base, mid, top), then the lip. Cheer uses topFeet.
+const int16_t kMomoClimb[] = {160, 108, 160, 84, 160, 62, 160, 50};
+const Spot kMomoSpot = {158, 124, 150, 168, 156, 57};

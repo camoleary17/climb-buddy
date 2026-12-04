@@ -5,10 +5,12 @@ from scipy import ndimage as ndi
 import sys; sys.path.insert(0, '/workspace/climb-buddy-art/v2/pipeline')
 from sprites import nearest_chunked, lum
 
-ROOT = '/workspace/climb-buddy-art/v2'
+ROOT = '/workspace/climb-buddy-art/v7'
 W, H = 320, 180
 NCOL = 32
 CHARS = ['gecko', 'goat', 'boulder', 'monkey']
+SRC = {'gecko': 'bg_gecko_v3', 'goat': 'bg_goat_hd5a', 'boulder': 'bg_boulder_nopad', 'monkey': 'bg_monkey_v4'}
+SATMULT = {'monkey': 0.86}   # v4: mute Momo's wall a little (not grey)
 
 def mode_resize(img, pal):
     a = np.array(img.convert('RGB')).astype(float)
@@ -54,8 +56,9 @@ def grade(rgb, sat, val, tint=(0, 0, 0)):
     out = np.array(Image.fromarray(hsv.astype(np.uint8), 'HSV').convert('RGB')).astype(float)
     return np.clip(out + np.array(tint), 0, 255)
 
-SHIFT_DOWN = {'monkey': 16}
-SUNS = {'gecko': (640, 98, 92), 'goat': (258, 122, 82), 'monkey': (281, 161, 88), 'boulder': None}  # x, y, r in 1280x720
+SHIFT_DOWN = {}
+COMPRESS = {'gecko': (472, 532)}   # rows of the 1280x720 source to cut out of the wall (keeps ledges), paired with a sky extension on top
+SUNS = {'gecko': (1062, 138, 74), 'boulder': None, 'monkey': (125, 95, 78), 'goat': (226, 121, 64)}  # x, y, r in 1280x720
 
 def remove_sun(rgb, ch):
     """Paint over the sun disc + rays with the surrounding sky so the sad sky is overcast."""
@@ -100,23 +103,42 @@ def storm_clouds(rgb, seed):
     return out
 
 def build(ch):
-    src = Image.open(f'{ROOT}/gen/bg_{ch}.jpg').convert('RGB')
+    src = Image.open(f'{ROOT}/gen/{SRC[ch]}.jpg').convert('RGB')
     big = np.array(src.resize((1280, 720))).astype(float)
+    if ch in COMPRESS:  # shorten the wall so there is head-room above the rim for a standing character
+        a, b = COMPRESS[ch]; k = b - a
+        big = np.concatenate([np.repeat(big[:3].mean(0, keepdims=True), k, 0), big[:a], big[b:]])
     if ch in SHIFT_DOWN:  # extend sky at the top, crop the bottom, so the high perch has head-room
         k = SHIFT_DOWN[ch] * 4
         big = np.concatenate([np.repeat(big[:2].mean(0, keepdims=True), k, 0), big[:-k]])
+    sm = SATMULT.get(ch, 1.0)
+    GRADE = {'happy': (1.04 * sm, 1.03, (0, 0, 0)), 'okay': (0.86 * sm, 0.95, (-3, 0, 5)), 'sad': (0.30, 0.62, (-6, 0, 14))}
     variants = {
-        'happy': grade(big, 1.04, 1.03),
-        'okay': grade(big, 0.86, 0.95, (-3, 0, 5)),
+        'happy': grade(big, *GRADE['happy']),
+        'okay': grade(big, *GRADE['okay']),
     }
     sad = remove_sun(big, ch)
-    sad = grade(sad, 0.30, 0.62, (-6, 0, 14))
+    sad = grade(sad, *GRADE['sad'])
     variants['sad'] = sad
     res = {}
     for k, v in variants.items():
         pal = palette(v[::4, ::4], NCOL)
         idx = mode_resize(Image.fromarray(v.astype(np.uint8)), pal)
         img = pal[idx]
+        if ch == 'boulder':
+            import pad
+            img = pad.draw(img, lambda c: grade(np.array(c, float).reshape(1, -1, 3), *GRADE[k]).reshape(-1, 3))
+        if ch == 'goat':
+            import ledges
+            img = ledges.draw(img, lambda cs: grade(np.array(cs, float).reshape(1, -1, 3), *GRADE[k]).reshape(-1, 3))
+        if ch == 'gecko':
+            import sunset, decor
+            gf = lambda c: grade(np.array(c, float).reshape(1, -1, 3), *GRADE[k]).reshape(-1, 3)
+            img, _m, skyfull = sunset.apply(img, big, k, (lambda c: np.array(c, float)) if k == 'sad' else gf)
+            import rim, plants
+            img = rim.draw(img, _m, skyfull, k, gf)
+            img = decor.draw(img, lambda c: grade(np.array(c, float).reshape(1, -1, 3), *GRADE[k]).reshape(-1, 3))
+            img = plants.draw(img, lambda c: grade(np.array(c, float).reshape(1, -1, 3), *GRADE[k]).reshape(-1, 3))
         Image.fromarray(img.astype(np.uint8)).save(f'{ROOT}/backgrounds/{ch}_{k}.png')
         res[k] = img
     return res

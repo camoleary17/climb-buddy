@@ -66,10 +66,10 @@ Turning the board off forgets the happiness number. It remembers the climber.
 
 ## The cast
 
-- **Dusty**, a chalk-dusted gecko, stands on the canyon floor. A send scrambles up the rock to a higher hold.
-- **Kip**, a goat in a red helmet, stands on a mountain ledge. A send climbs to the ledge above.
-- **Craggy**, a boulder with a chalk bag, waits by the crash pad. A send tops out on the mossy boulder.
-- **Momo**, a monkey in an orange headband, stands on a jungle branch. A send climbs to the higher branch.
+- **Dusty**, a chalk-dusted gecko, stands on the canyon floor. An attempt is a short cling on the main crack. A send climbs that crack and cheers on the rim.
+- **Kip**, a goat in a red helmet, walks the low ledge on Half Dome. An attempt hops up two ledges, slips, and shakes it off. A send hops ledge to ledge to the top.
+- **Craggy**, a boulder with a chalk bag, waits by the lavender crash pad. An attempt hops at the pad and slides off. A send tops out on the mossy boulder.
+- **Momo**, a monkey in an orange headband, sits on a jungle shelf. An attempt reaches up the tufas and drops back. A send climbs to the upper shelf.
 
 ## The art
 

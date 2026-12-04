@@ -33,7 +33,26 @@ OUT_DIR = ROOT / "climb-buddy" / "generated"
 
 ANIMALS = ("gecko", "goat", "boulder", "monkey")
 PREFIX = {"gecko": "dusty", "goat": "kip", "boulder": "craggy", "monkey": "momo"}
-POSES = ("happy", "happy_hop", "okay", "okay_alt", "sad", "sad_alt", "send_climb", "send_cheer")
+# Every pose PNG for that animal. Extra frames are <pose>_1.png, <pose>_2.png, ...
+POSES = {
+    "gecko": (
+        "happy", "happy_hop", "okay", "okay_alt", "sad", "sad_alt", "send_climb", "send_cheer",
+        "cling", "cling_reach_r", "cling_reach_l", "cling_jam", "cling_sad", "cling_slip",
+        "cling_topout", "cling_wave",
+    ),
+    "goat": (
+        "happy", "happy_hop", "okay", "okay_alt", "sad", "sad_alt", "send_climb", "send_cheer",
+        "crouch", "leap", "scramble", "scramble_alt", "land", "slip", "cheer2", "dazed",
+    ),
+    "boulder": (
+        "happy", "happy_hop", "okay", "okay_alt", "sad", "sad_alt", "send_climb", "send_cheer",
+    ),
+    "monkey": (
+        "happy", "happy_hop", "okay", "okay_alt", "sad", "sad_alt", "send_climb", "send_cheer",
+        "hang", "hang_reach_r", "hang_reach_l", "hang_strain", "hang_sad", "hang_one",
+        "hang_happy", "hang_topout",
+    ),
+}
 MOODS = ("sad", "okay", "happy")
 SPRITE_W = 80
 SPRITE_H = 80
@@ -115,7 +134,7 @@ def convert_animal(animal):
             write_words(out, words)
             out.write("};\n\n")
 
-        for pose in POSES:
+        for pose in POSES[animal]:
             frames = sprite_frames(animal, pose)
             names = []
             for index, src in enumerate(frames):
