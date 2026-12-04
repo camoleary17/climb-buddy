@@ -48,15 +48,8 @@ def ink_top(box_y, box_h, scale=1):
 
 
 def glyph_box(text, scale=1):
-    """Ink rectangle relative to the cap-top-left the sketch draws at."""
-    font = ImageFont.truetype(str(FONT_PATH), CELL * scale)
-    image = Image.new("L", (max(8, advance(text, scale) + 16), 48), 0)
-    draw = ImageDraw.Draw(image)
-    draw.text((4, 8), text, font=font, fill=255, anchor="lt")
-    box = image.getbbox()
-    if box is None:
-        return (0, 0, 0, 0)
-    return (box[0] - 4, box[1] - 8, box[2] - 4, box[3] - 8)
+    """Ink rectangle relative to the M5GFX cursor the sketch draws at."""
+    return rp.gfx_ink_box(text, scale)
 
 
 def inside(ink, box, pad, where):
@@ -134,16 +127,26 @@ def check_character(name):
         box = (x + BTN, 204 + BTN, w - 2 * BTN, 32 - 2 * BTN)
         check_centered("%s %s" % (name, label), box, label)
 
-    # Log list. Left aligned, cap centered in each 24px row.
+    # Log list. Left aligned, cap centered in each 18px row.
     inner_right = 16 + 288 - PANEL
-    items = ("Warm-up +3", "Training +5", "Endurance +5", "Rest +4", "End session", "Done")
+    items = (
+        "Warm-up +3", "Training +5", "Endurance +5", "Rest +4", "End session",
+        "Change climber", "Set clock", "Done",
+    )
     # The screen draws the words without the point suffix. The longer form
     # still has to fit, which is the case Cameron called out.
-    shown = ("Warm-up", "Training", "Endurance", "Rest", "End session", "Done")
+    shown = (
+        "Warm-up", "Training", "Endurance", "Rest", "End session",
+        "Change climber", "Set clock", "Done",
+    )
+    row_h = 18
     for i, (item, longer) in enumerate(zip(shown, items)):
-        check_left("log %s" % item, 34, 46 + i * 24, 24, longer, inner_right)
-    if 33 < 30 + PAD or 33 + 14 > 54:
+        check_left("log %s" % item, 34, 46 + i * row_h, row_h, longer, inner_right)
+    first_cap = 46 + (row_h - CAP) // 2
+    if 33 < 30 + PAD or 33 + 14 > first_cap:
         fail("log title collides with the border or the first row")
+    if 46 + len(shown) * row_h > 190:
+        fail("log rows run past the panel")
     if 34 + advance("Log", 2) > inner_right - PAD:
         fail("log title is too wide")
 
@@ -208,13 +211,19 @@ def check_character(name):
         for side, mark in ((cx, "-"), (cx + 90, "+")):
             box = (side + BTN, cy + BTN, 40 - 2 * BTN, 40 - 2 * BTN)
             check_centered("clock %s" % mark, box, mark)
-    save = (26 + BTN, 150 + BTN, 268 - 2 * BTN, 40 - 2 * BTN)
+    cancel = (26 + BTN, 150 + BTN, 130 - 2 * BTN, 40 - 2 * BTN)
+    save = (164 + BTN, 150 + BTN, 130 - 2 * BTN, 40 - 2 * BTN)
+    check_centered("clock CANCEL", cancel, "CANCEL")
     check_centered("clock SAVE", save, "SAVE")
 
 
 def check_select():
     title = (70 + LIME, 6 + LIME, 180 - 2 * LIME, 23 - 2 * LIME)
     check_centered("select title", title, "CHOOSE CLIMBER")
+    back = (4 + LIME, 6 + LIME, 60 - 2 * LIME, 23 - 2 * LIME)
+    check_centered("cave BACK", back, "BACK")
+    if 4 + 60 > 70:
+        fail("cave BACK overlaps the title")
     for plate, center in zip(PLATES, (40, 120, 200, 280)):
         x = center - 35
         box = (x + LIME, 192 + LIME, 70 - 2 * LIME, 23 - 2 * LIME)
@@ -251,7 +260,7 @@ def check_select():
 def refresh_previews():
     out = ROOT / "sprites" / "previews"
     images = []
-    select = rp.paint_select()
+    select = rp.paint_select(back=True)
     select.save(out / "select.png")
     for theme, name, animal in zip(THEMES, NAMES, ANIMALS):
         base = Image.open(out / ("%s-happy.png" % theme)).convert("RGB")
