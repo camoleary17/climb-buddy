@@ -15,14 +15,30 @@ const int kSpriteW = 80;
 const int kSpriteH = 80;
 const int kBgW = 320;
 const int kBgH = 180;
-// Magenta, native RGB565 (not byte-swapped). pushImage skips this value.
-// The canvas must be setSwapBytes(true); see useNativeRgb565 in play.h.
-const uint16_t kClear = 0xF81F;
+// Magenta (0xF81F) byte-swapped, like every word in the art arrays.
+// pushImage compares it with the raw array words and skips matches.
+const uint16_t kClear = 0x1FF8;
+
+// Which way a frame's drawing faces, before the actor mirrors it.
+enum class Facing : int8_t { Left = -1, Front = 0, Right = 1 };
 
 struct ArtFrame {
   const uint16_t *pixels;
-  uint8_t top; // first row that is not transparent, used when hanging from a branch
+  uint8_t opaqueTop;
+  uint8_t opaqueBottom;
+  uint8_t opaqueLeft;
+  uint8_t opaqueRight;
+  // Top centre of the head, where an accessory sits.
+  uint8_t headX;
+  uint8_t headY;
+  Facing facing;
 };
+
+// Whether to mirror a frame so it faces right, or left. A frame drawn facing
+// front looks the same either way round and is never mirrored.
+inline bool flipToFace(const ArtFrame &frame, bool right) {
+  return frame.facing != Facing::Front && (frame.facing == Facing::Right) != right;
+}
 
 struct ArtClip {
   const ArtFrame *frames;

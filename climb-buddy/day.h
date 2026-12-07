@@ -1,193 +1,136 @@
 #pragma once
 
-// The date, the daily cap, and what is saved across restarts.
-// Session counts live in RAM and are cleared when the summary is closed.
+// What is saved across restarts.
 
 #include <M5Unified.h>
 #include <Preferences.h>
-#include "rewards.h"
+#include "pet.h"
+#include "trace.h"
 
-struct Progress {
-  int ymd;
-  int gained;
-  bool protectedDay;
-  int attempts;
-  int sends;
-  int warm;
-  int train;
-  int endure;
-  int rest;
+// One blob, one commit: a power cut keeps either the whole old save or the
+// whole new one. Firmware before the blob saved each field under its own key.
+const uint8_t kSaveVersion = 2;
+
+struct Saved {
+  uint8_t version;
+  Pet pet;
+  World world;
 };
+// The bytes on flash. A change of layout needs a new kSaveVersion.
+static_assert(sizeof(Saved) == 120, "Saved changed size");
 
-struct Session {
-  int attempts;
-  int sends;
-  int warm;
-  int train;
-  int endure;
-  int rest;
+// Version 1 kept one pet: the climber's happiness, day, and session.
+struct SavedV1 {
+  uint8_t version;
+  int happiness;
+  Progress progress;
+  Session session;
 };
+static_assert(sizeof(SavedV1) == 68, "SavedV1 changed size");
 
-inline int daysFromCivil(int y, int m, int d) {
-  y -= m <= 2;
-  int era = (y >= 0 ? y : y - 399) / 400;
-  unsigned yoe = (unsigned)(y - era * 400);
-  unsigned doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
-  unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-  return era * 146097 + (int)doe - 719468;
+// Field by field, so the padding stays the 0 it was set to and not whatever a
+// copied struct carried. NVS compares the bytes to skip unchanged saves.
+inline void storePet(Pet &to, const Pet &from) {
+  to.happiness = from.happiness;
+  to.progress.ymd = from.progress.ymd;
+  to.progress.gained = from.progress.gained;
+  to.progress.protectedDay = from.progress.protectedDay;
+  to.progress.attempts = from.progress.attempts;
+  to.progress.sends = from.progress.sends;
+  to.progress.warm = from.progress.warm;
+  to.progress.train = from.progress.train;
+  to.progress.endure = from.progress.endure;
+  to.progress.rest = from.progress.rest;
+  to.session.attempts = from.session.attempts;
+  to.session.sends = from.session.sends;
+  to.session.warm = from.session.warm;
+  to.session.train = from.session.train;
+  to.session.endure = from.session.endure;
+  to.session.rest = from.session.rest;
+  to.growth.bornYmd = from.growth.bornYmd;
+  to.growth.loggedDays = from.growth.loggedDays;
+  to.growth.stage = from.growth.stage;
+  to.stats.streak = from.stats.streak;
+  to.stats.bestStreak = from.stats.bestStreak;
+  to.stats.totalAttempts = from.stats.totalAttempts;
+  to.stats.totalSends = from.stats.totalSends;
+  to.stats.totalLogs = from.stats.totalLogs;
+  to.stats.weekStartYmd = from.stats.weekStartYmd;
+  to.stats.weekGain = from.stats.weekGain;
+  to.stats.bestWeek = from.stats.bestWeek;
+  to.energy.level = from.energy.level;
 }
 
-inline bool isLeapYear(int year) {
-  return (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0);
-}
-
-inline int daysInMonth(int year, int month) {
-  static const int days[] = {0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
-  if (month == 2) {
-    return isLeapYear(year) ? 29 : 28;
-  }
-  if (month < 1 || month > 12) {
-    return 31;
-  }
-  return days[month];
-}
-
-// 12-hour face. 12 AM is 0 on the RTC, 12 PM is 12.
-inline int hourTo12(int hour24) {
-  int hour = hour24 % 12;
-  if (hour < 0) {
-    hour += 12;
-  }
-  return hour == 0 ? 12 : hour;
-}
-
-inline bool hourIsPm(int hour24) {
-  return hour24 >= 12;
-}
-
-inline int hourTo24(int hour12, bool pm) {
-  if (hour12 < 1) {
-    hour12 = 1;
-  }
-  if (hour12 > 12) {
-    hour12 = 12;
-  }
-  if (hour12 == 12) {
-    return pm ? 12 : 0;
-  }
-  return pm ? hour12 + 12 : hour12;
-}
-
-inline int packYmd(int y, int m, int d) {
-  return y * 10000 + m * 100 + d;
-}
-
-inline void unpackYmd(int ymd, int &y, int &m, int &d) {
-  y = ymd / 10000;
-  m = (ymd / 100) % 100;
-  d = ymd % 100;
-}
-
-inline bool clockOk() {
-  m5::rtc_datetime_t dt = M5.Rtc.getDateTime();
-  return dt.date.isValid() && dt.time.isValid() && dt.date.year >= 2024;
-}
-
-inline int todayYmd() {
-  m5::rtc_date_t date = M5.Rtc.getDate();
-  if (!date.isValid() || date.year < 2024) {
-    return 0;
-  }
-  return packYmd(date.year, date.month, date.date);
-}
-
-inline void saveProgress(int happiness, const Progress &progress) {
-  Preferences prefs;
+inline void savePet(const Pet &p, const World &w) {
+  TracedPreferences prefs;
   if (!prefs.begin("climb-buddy", false)) {
     return;
   }
-  prefs.putInt("happy", happiness);
-  prefs.putInt("ymd", progress.ymd);
-  prefs.putInt("gained", progress.gained);
-  prefs.putUChar("prot", progress.protectedDay ? 1 : 0);
-  prefs.putInt("dA", progress.attempts);
-  prefs.putInt("dS", progress.sends);
-  prefs.putInt("dW", progress.warm);
-  prefs.putInt("dT", progress.train);
-  prefs.putInt("dE", progress.endure);
-  prefs.putInt("dR", progress.rest);
+  Saved saved;
+  memset(&saved, 0, sizeof(saved));
+  saved.version = kSaveVersion;
+  storePet(saved.pet, p);
+  saved.world.lastCallYmd = w.lastCallYmd;
+  prefs.putBytes("state", &saved, sizeof(saved));
   prefs.end();
 }
 
-inline void loadProgress(int &happiness, Progress &progress) {
+// Older saves kept only the day, so a logged day counts as this firmware
+// counts a day's logs: one logged day, a streak of 1, the day's points this
+// week, and its counts in the totals. An unlogged day counts nothing.
+inline void countSavedDay(Pet &p) {
+  const Progress &day = p.progress;
+  if (!day.protectedDay) {
+    return;
+  }
+  if (day.ymd != 0) {
+    relabel(p, day.ymd);
+  }
+  growOnLog(p.growth, true);
+  p.stats.streak = 1;
+  p.stats.bestStreak = 1;
+  p.stats.weekGain = day.gained;
+  p.stats.bestWeek = day.gained;
+  p.stats.totalAttempts = day.attempts;
+  p.stats.totalSends = day.sends;
+  p.stats.totalLogs = day.attempts + day.sends + day.warm + day.train + day.endure + day.rest;
+}
+
+// The pet starts new, and a save fills in what it kept: version 2 the pet and
+// the world, and older saves the happiness, the day, and the session.
+inline void loadPet(Pet &p, World &w) {
+  p = kNewPet;
+  w = {};
   Preferences prefs;
-  progress = {};
   if (!prefs.begin("climb-buddy", true)) {
     return;
   }
-  happiness = prefs.getInt("happy", happiness);
-  progress.ymd = prefs.getInt("ymd", 0);
-  progress.gained = prefs.getInt("gained", 0);
-  progress.protectedDay = prefs.getUChar("prot", 0) != 0;
-  progress.attempts = prefs.getInt("dA", 0);
-  progress.sends = prefs.getInt("dS", 0);
-  progress.warm = prefs.getInt("dW", 0);
-  progress.train = prefs.getInt("dT", 0);
-  progress.endure = prefs.getInt("dE", 0);
-  progress.rest = prefs.getInt("dR", 0);
+  Saved saved;
+  size_t got = prefs.getBytes("state", &saved, sizeof(saved));
+  SavedV1 v1 = {};
+  if (got == sizeof(SavedV1)) {
+    memcpy(&v1, &saved, sizeof(v1));
+  }
+  if (got == sizeof(Saved) && saved.version == kSaveVersion) {
+    p = saved.pet;
+    w = saved.world;
+  } else if (got == sizeof(SavedV1) && v1.version == 1) {
+    p.happiness = v1.happiness;
+    p.progress = v1.progress;
+    p.session = v1.session;
+    countSavedDay(p);
+  } else {
+    p.happiness = prefs.getInt("happy", p.happiness);
+    p.progress.ymd = prefs.getInt("ymd", 0);
+    p.progress.gained = prefs.getInt("gained", 0);
+    p.progress.protectedDay = prefs.getUChar("prot", 0) != 0;
+    p.progress.attempts = prefs.getInt("dA", 0);
+    p.progress.sends = prefs.getInt("dS", 0);
+    p.progress.warm = prefs.getInt("dW", 0);
+    p.progress.train = prefs.getInt("dT", 0);
+    p.progress.endure = prefs.getInt("dE", 0);
+    p.progress.rest = prefs.getInt("dR", 0);
+    countSavedDay(p);
+  }
   prefs.end();
-}
-
-// Drop happiness for each day that passed with nothing logged.
-// A protected day (any log, including rest) does not decay.
-inline void rollToToday(int &happiness, Progress &progress, int today) {
-  if (today == 0 || progress.ymd == 0) {
-    progress.ymd = today;
-    progress.gained = 0;
-    progress.protectedDay = false;
-    return;
-  }
-  if (today <= progress.ymd) {
-    return;
-  }
-  int y0, m0, d0, y1, m1, d1;
-  unpackYmd(progress.ymd, y0, m0, d0);
-  unpackYmd(today, y1, m1, d1);
-  int gap = daysFromCivil(y1, m1, d1) - daysFromCivil(y0, m0, d0);
-  int decayDays = gap;
-  if (progress.protectedDay && decayDays > 0) {
-    decayDays -= 1;
-  }
-  if (decayDays > 0) {
-    happiness -= decayDays * kDailyDecay;
-    if (happiness < 0) {
-      happiness = 0;
-    }
-  }
-  progress.ymd = today;
-  progress.gained = 0;
-  progress.protectedDay = false;
-  progress.attempts = 0;
-  progress.sends = 0;
-  progress.warm = 0;
-  progress.train = 0;
-  progress.endure = 0;
-  progress.rest = 0;
-}
-
-inline int applyGain(int &happiness, Progress &progress, int want) {
-  int room = kDailyCap - progress.gained;
-  if (room < 0) {
-    room = 0;
-  }
-  if (want > room) {
-    want = room;
-  }
-  happiness += want;
-  if (happiness > 100) {
-    happiness = 100;
-  }
-  progress.gained += want;
-  progress.protectedDay = true;
-  return want;
 }

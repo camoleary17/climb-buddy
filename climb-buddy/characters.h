@@ -6,6 +6,7 @@
 
 #include "anim.h"
 #include "layout.h"
+#include "ambience.h"
 #include "generated/dusty_art.h"
 #include "generated/kip_art.h"
 #include "generated/craggy_art.h"
@@ -52,9 +53,9 @@ struct Character {
   ArtClip slip;
   ArtClip cheer2;
   ArtClip dazed;
-  bool facesLeft;     // the drawing faces left, so a rightward walk is mirrored
   uint8_t hopTenths;  // 10 = full hop, 6 = a smaller bounce
   uint8_t heartLift;  // how far above the feet a heart pops
+  uint8_t shadowHalf;
   int16_t homeX;
   int16_t homeFeet;
   int16_t paceA;
@@ -67,6 +68,7 @@ struct Character {
   uint8_t climbPoints;
   int16_t topX;
   int16_t topFeet;
+  Ambience ambience;
 };
 
 inline ArtClip clipOf(const ArtFrame *frames, uint8_t count) {
@@ -107,11 +109,12 @@ const Character kCharacters[] = {
     clipOf(dusty_fr_cling_wave, dusty_n_cling_wave),
     noClip(), noClip(), noClip(), noClip(), noClip(), noClip(), noClip(), noClip(),
     noClip(), noClip(), noClip(), noClip(), noClip(), noClip(), noClip(), noClip(),
-    true, 10, 68,
+    10, 68, 18,
     kDustySpot.homeX, kDustySpot.homeFeet, kDustySpot.paceA, kDustySpot.paceB,
     false, true, 0, false,
     kDustyClimb, sizeof(kDustyClimb) / sizeof(kDustyClimb[0]) / 2,
-    kDustySpot.topX, kDustySpot.topFeet
+    kDustySpot.topX, kDustySpot.topFeet,
+    {kDustyLoopMs, 1, dustyHawk, false}
   },
   {
     "Kip", "Goat in a red helmet",
@@ -134,11 +137,12 @@ const Character kCharacters[] = {
     clipOf(kip_fr_slip, kip_n_slip),
     clipOf(kip_fr_cheer2, kip_n_cheer2),
     clipOf(kip_fr_dazed, kip_n_dazed),
-    false, 10, 44,
+    10, 44, 12,
     kKipSpot.homeX, kKipSpot.homeFeet, kKipSpot.paceA, kKipSpot.paceB,
     false, true, 1, false,
     kKipClimb, sizeof(kKipClimb) / sizeof(kKipClimb[0]) / 2,
-    kKipSpot.topX, kKipSpot.topFeet
+    kKipSpot.topX, kKipSpot.topFeet,
+    {kKipLoopMs, 2, kipBird, true}
   },
   {
     "Craggy", "Boulder with a chalk bag",
@@ -154,11 +158,12 @@ const Character kCharacters[] = {
     noClip(), noClip(), noClip(), noClip(), noClip(), noClip(), noClip(), noClip(),
     noClip(), noClip(), noClip(), noClip(), noClip(), noClip(), noClip(), noClip(),
     noClip(), noClip(), noClip(), noClip(), noClip(), noClip(), noClip(), noClip(),
-    false, 10, 68,
+    10, 68, 20,
     kCraggySpot.homeX, kCraggySpot.homeFeet, kCraggySpot.paceA, kCraggySpot.paceB,
     true, false, 2, false,
     kCraggyClimb, sizeof(kCraggyClimb) / sizeof(kCraggyClimb[0]) / 2,
-    kCraggySpot.topX, kCraggySpot.topFeet
+    kCraggySpot.topX, kCraggySpot.topFeet,
+    {kCraggyLoopMs, kMotes, craggyMote, false}
   },
   {
     "Momo", "Monkey with an orange headband",
@@ -181,11 +186,12 @@ const Character kCharacters[] = {
     clipOf(momo_fr_hang_happy, momo_n_hang_happy),
     clipOf(momo_fr_hang_topout, momo_n_hang_topout),
     noClip(), noClip(), noClip(), noClip(), noClip(), noClip(), noClip(), noClip(),
-    false, 6, 68,
+    6, 68, 16,
     kMomoSpot.homeX, kMomoSpot.homeFeet, kMomoSpot.paceA, kMomoSpot.paceB,
     true, false, 3, true,
     kMomoClimb, sizeof(kMomoClimb) / sizeof(kMomoClimb[0]) / 2,
-    kMomoSpot.topX, kMomoSpot.topFeet
+    kMomoSpot.topX, kMomoSpot.topFeet,
+    {kMomoLoopMs, 2, momoGull, false}
   },
 };
 
