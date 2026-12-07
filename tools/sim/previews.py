@@ -76,12 +76,33 @@ def sheet(rows, cols, tiles, path, title=None):
     image.save(path)
 
 
+def save_shot(out, scenario, name):
+    image = shot(out, scenario, name)
+    image.save(OUT / ("%s.png" % name))
+    return image
+
+
+def grade_history(sim, work):
+    """The grade sheet, scrolling log, history, and one session, from the sketch."""
+    for scenario in ("grades-preview", "history-preview"):
+        out, _segments = run(sim, scenario, work)
+        if scenario == "grades-preview":
+            for name in ("log-top", "log-bottom", "grade-boulder-top", "grade-boulder-mid", "grade-boulder-end",
+                         "grade-rope-top", "grade-rope-mid", "grade-rope-end"):
+                save_shot(out, scenario, name)
+        else:
+            save_shot(out, scenario, "history")
+            save_shot(out, scenario, "session-detail")
+        shutil.rmtree(out)
+
+
 def main():
     if not shutil.which("gifsicle"):
         sys.exit("previews.py needs gifsicle to shrink the GIFs without changing a frame: apt install gifsicle")
     with tempfile.TemporaryDirectory() as work:
         sketch = ROOT / "climb-buddy"
-        sim = bench.build(sketch, "previews", bench.touch_layout(sketch))
+        sim = bench.build(sketch, "previews", bench.touch_layout(sketch), "-DSIM_LAYOUT -DSIM_LABELS")
+        grade_history(sim, work)
         screens = {}
         for name in NAMES:
             out, segments = run(sim, "preview-" + name, work)
