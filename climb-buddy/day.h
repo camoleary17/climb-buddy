@@ -5,11 +5,17 @@
 #include <M5Unified.h>
 #include <Preferences.h>
 #include "pet.h"
+#include "history.h"
 #include "trace.h"
 
 // One blob, one commit: a power cut keeps either the whole old save or the
 // whole new one. Firmware before the blob saved each field under its own key.
+// Version 3 is this 120-byte image with a 640-byte history tail. The version
+// byte is the only change inside the first 120 bytes, so a version 2 pet loads
+// with its progress and an empty history.
 const uint8_t kSaveVersion = 2;
+const uint8_t kSaveVersion3 = 3;
+const int kStateBytes = 120 + kHistBytes;
 
 struct Saved {
   uint8_t version;
@@ -66,12 +72,16 @@ inline void savePet(const Pet &p, const World &w) {
   if (!prefs.begin("climb-buddy", false)) {
     return;
   }
+  static uint8_t blob[kStateBytes];
+  memset(blob, 0, sizeof(blob));
   Saved saved;
   memset(&saved, 0, sizeof(saved));
-  saved.version = kSaveVersion;
+  saved.version = kSaveVersion3;
   storePet(saved.pet, p);
   saved.world.lastCallYmd = w.lastCallYmd;
-  prefs.putBytes("state", &saved, sizeof(saved));
+  memcpy(blob, &saved, sizeof(saved));
+  historyPack(history, blob + sizeof(saved));
+  prefs.putBytes("state", blob, sizeof(blob));
   prefs.end();
 }
 
@@ -96,22 +106,32 @@ inline void countSavedDay(Pet &p) {
   p.stats.totalLogs = day.attempts + day.sends + day.warm + day.train + day.endure + day.rest;
 }
 
-// The pet starts new, and a save fills in what it kept: version 2 the pet and
-// the world, and older saves the happiness, the day, and the session.
-inline void loadPet(Pet &p, World &w) {
+// The pet starts new, and a save fills in what it kept: version 3 the pet,
+// the world, and the history, version 2 the pet and the world, and older
+// saves the happiness, the day, and the session. History starts empty unless
+// the blob is a whole version 3.
+inline void loadState(Pet &p, World &w, History &h) {
   p = kNewPet;
   w = {};
+  historyClear(h);
   Preferences prefs;
   if (!prefs.begin("climb-buddy", true)) {
     return;
   }
+  static uint8_t blob[kStateBytes];
+  memset(blob, 0, sizeof(blob));
+  size_t got = prefs.getBytes("state", blob, sizeof(blob));
   Saved saved;
-  size_t got = prefs.getBytes("state", &saved, sizeof(saved));
+  memcpy(&saved, blob, sizeof(saved));
   SavedV1 v1 = {};
   if (got == sizeof(SavedV1)) {
-    memcpy(&v1, &saved, sizeof(v1));
+    memcpy(&v1, blob, sizeof(v1));
   }
-  if (got == sizeof(Saved) && saved.version == kSaveVersion) {
+  if (got == kStateBytes && blob[0] == kSaveVersion3) {
+    p = saved.pet;
+    w = saved.world;
+    historyUnpack(h, blob + sizeof(Saved));
+  } else if (got == sizeof(Saved) && saved.version == kSaveVersion) {
     p = saved.pet;
     w = saved.world;
   } else if (got == sizeof(SavedV1) && v1.version == 1) {
@@ -134,3 +154,5 @@ inline void loadPet(Pet &p, World &w) {
   }
   prefs.end();
 }
+
+inline void loadPet(Pet &p, World &w) { loadState(p, w, history); }

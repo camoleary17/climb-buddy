@@ -577,9 +577,38 @@ namespace fuzz
     else if (screen == Screen::CaveNote) { all = {caveButtonRect(CaveButton::NoteBack), caveButtonRect(CaveButton::NoteConfirm)}; }
     else if (overlay == kOverlayLog)
     {
-      for (const LogTileFace &face : kLogTiles) { all.push_back(logTileRect(face.tile)); }
+      for (const LogTileFace &face : kLogTiles)
+      {
+        Rect r = logTileRect(face.tile, logScroll);
+        Rect hit = face.tile == LogTile::Session ? chipTouchRect(r) : clipRect(r, logWindowRect());
+        if (!rectEmpty(hit)) { all.push_back(hit); }
+      }
       all.push_back(buttonRect(BarButton::Log));
     }
+    else if (overlay == kOverlayGrade)
+    {
+      all.push_back(gradeToggleHit(false));
+      all.push_back(gradeToggleHit(true));
+      all.push_back(buttonRect(BarButton::Log));
+      Rect window = gradeWindowRect();
+      for (int i = 0; i < gradeCount(gradeRope != 0); ++i)
+      {
+        Rect hit = clipRect(gradeRect(i, gradeScroll), window);
+        if (!rectEmpty(hit)) { all.push_back(hit); }
+      }
+    }
+    else if (overlay == kOverlayHistory)
+    {
+      all.push_back(chipTouchRect(backChipRect()));
+      Rect window = historyWindowRect();
+      int rows = historyRows(history);
+      for (int i = 0; i < rows; ++i)
+      {
+        Rect hit = clipRect(historyRowRect(i, historyScroll), window);
+        if (!rectEmpty(hit)) { all.push_back(hit); }
+      }
+    }
+    else if (overlay == kOverlayDetail) { all.push_back(chipTouchRect(backChipRect())); }
     else if (overlay == kOverlaySummary) { all.push_back(kPanelRect); }
     else if (overlay == kOverlayStats || overlay == kOverlayGame)
     {
@@ -880,7 +909,9 @@ namespace fuzz
     uint64_t writesAtArm = 0;
     uint64_t writesAtLoop = 0;
     // While a cut is armed: the last state NVS read back exactly as memory held it.
+    // The history is in that same blob, so a cut keeps it with the pet.
     Board whole = {};
+    History wholeHistory = {};
     bool gameOver = false;
     // When the resting thumb landed.
     uint32_t thumbAt = 0;
@@ -939,7 +970,12 @@ namespace fuzz
     case HeldPart::Clock: return play && overlay == kOverlayClock;
     case HeldPart::Pet: return play && overlay == kOverlayNone;
     case HeldPart::Undo: return play && overlay == kOverlayNone && undoOpen(paintedAt());
-    case HeldPart::Back: return play && (overlay == kOverlayStats || overlay == kOverlayGame);
+    case HeldPart::Back:
+      return play && (overlay == kOverlayStats || overlay == kOverlayGame || overlay == kOverlayHistory || overlay == kOverlayDetail);
+    case HeldPart::Grade:
+      return play && overlay == kOverlayGrade && (h.index == kGradeSkip || (h.index >= 0 && h.index < gradeCount(gradeRope != 0)));
+    case HeldPart::GradeMode: return play && overlay == kOverlayGrade && (h.index == 0 || h.index == 1);
+    case HeldPart::HistoryRow: return play && overlay == kOverlayHistory && h.index >= 0 && h.index < historyRows(history);
     case HeldPart::Again: return play && overlay == kOverlayGame && game.over;
     case HeldPart::Cave:
       if (screen == Screen::CaveNote) { return h.cave == CaveButton::NoteBack || h.cave == CaveButton::NoteConfirm; }
@@ -970,8 +1006,19 @@ namespace fuzz
   {
     Board saved;
     saved.climber = savedCharacter();
-    loadPet(saved.pet, saved.world);
+    // Load into a spare history so a check does not replace the live one.
+    History spare;
+    loadState(saved.pet, saved.world, spare);
     return saved;
+  }
+
+  History readHistory(void)
+  {
+    History spare;
+    Pet pet;
+    World world;
+    loadState(pet, world, spare);
+    return spare;
   }
 
   void checkNvs(void)
@@ -989,6 +1036,23 @@ namespace fuzz
     Board saved = readback();
     check("nvs-matches-memory", same(saved, now),
           [&] { return str("the next boot loads %s, memory holds %s", describe(saved, now).c_str(), describe(now, saved).c_str()); });
+    History kept = readHistory();
+    check("nvs-matches-memory", historySame(kept, history), [&] { return str("the next boot's history does not match the history in memory"); });
+    if (history.open != kNoSession)
+    {
+      const HistSession &s = history.sessions[history.open];
+      // A version 2 pet can already have session counts. History starts empty
+      // and only records climbs made after that, so it never runs ahead of the pet.
+      check("history-matches-session", s.attempts <= now.pet.session.attempts && s.sends <= now.pet.session.sends, [&] {
+        return str("open session %d attempts and %d sends, the pet has %d and %d", s.attempts, s.sends, now.pet.session.attempts, now.pet.session.sends);
+      });
+    }
+    else if (history.count > 0)
+    {
+      check("history-matches-session", now.pet.session.attempts == 0 && now.pet.session.sends == 0, [&] {
+        return str("no session is open, yet the pet has %d attempts and %d sends", now.pet.session.attempts, now.pet.session.sends);
+      });
+    }
   }
 
   void checkSaved(const Pet &now, const char *whose)
@@ -1042,8 +1106,34 @@ namespace fuzz
       return str("held part %d bar %d tile %d clock %d cave %d on screen %d overlay %d, undo open %d at the paint", (int)held.part,
                  (int)held.bar, (int)held.tile, (int)held.clock, (int)held.cave, (int)screen, overlay, undoOpen(paintedAt()));
     });
-    check("overlay-on-play", (screen == Screen::Play || overlay == kOverlayNone) && overlay >= kOverlayNone && overlay <= kOverlayGame,
+    check("overlay-on-play", (screen == Screen::Play || overlay == kOverlayNone) && overlay >= kOverlayNone && overlay <= kOverlayDetail,
           [&] { return str("overlay %d on screen %d", overlay, (int)screen); });
+    bool gradesOk = (history.lastBoulder == kGradeUnset || history.lastBoulder < kBoulderCount) &&
+                    (history.lastRope == kGradeUnset || history.lastRope < kRopeCount);
+    bool climbsOk = history.count <= kHistSessions && history.climbCount >= 0 && history.climbCount <= kHistBytes &&
+                    (history.open == kNoSession || history.open < history.count);
+    for (int i = 0; climbsOk && i < history.count; ++i)
+    {
+      const HistSession &s = history.sessions[i];
+      climbsOk = s.from + s.kept <= history.climbCount;
+      for (int n = 0; climbsOk && n < s.kept; ++n)
+      {
+        uint8_t climb = history.climbs[s.from + n];
+        if (climbSkipped(climb)) { continue; }
+        int index = climbIndex(climb);
+        climbsOk = climbIsRope(climb) ? index < kRopeCount : index < kBoulderCount;
+      }
+    }
+    check("history-fits", gradesOk && climbsOk, [&] {
+      return str("history has %d sessions, open %d, %d climb bytes, last grades %d and %d", history.count, history.open, history.climbCount,
+                 history.lastBoulder, history.lastRope);
+    });
+    check("scroll-in-range", logScroll >= 0 && logScroll <= kLogScrollMax && gradeScroll >= 0 && gradeScroll <= gradeScrollMax(gradeRope != 0) &&
+                                 historyScroll >= 0 && historyScroll <= historyScrollMax(historyRows(history)) && detailScroll >= 0 &&
+                                 detailScroll <= detailScrollMax(detailTotal),
+          [&] {
+            return str("scroll log %d grade %d history %d detail %d", logScroll, gradeScroll, historyScroll, detailScroll);
+          });
     check("climber-index", characterIndex >= 0 && characterIndex < kCharacterCount && pickIndex >= 0 && pickIndex < kCharacterCount,
           [&] { return str("character %d pick %d, want 0..%d", characterIndex, pickIndex, kCharacterCount - 1); });
     bool clockOkNow = clockMonth >= 1 && clockMonth <= 12 && clockDay >= 1 && clockDay <= daysInMonth(clockYear, clockMonth) &&
@@ -1429,8 +1519,8 @@ namespace fuzz
   const char *view(void)
   {
     const char *screens[] = {"none", "play", "cave", "note"};
-    const char *overlays[] = {"play", "log", "summary", "clock", "stats", "game"};
-    return screen == Screen::Play && overlay >= kOverlayNone && overlay <= kOverlayGame ? overlays[overlay] : screens[(int)screen];
+    const char *overlays[] = {"play", "log", "summary", "clock", "stats", "game", "grade", "history", "detail"};
+    return screen == Screen::Play && overlay >= kOverlayNone && overlay <= kOverlayDetail ? overlays[overlay] : screens[(int)screen];
   }
 
   void arm(int writes, int bootWrites)
@@ -1440,6 +1530,7 @@ namespace fuzz
     current.bootWrites = bootWrites;
     current.writesAtArm = sim::nvsWrites;
     current.whole = readback();
+    current.wholeHistory = readHistory();
     current.tally["cuts-armed"] += 1;
   }
 
@@ -1447,7 +1538,15 @@ namespace fuzz
   {
     if (sim::nvsWritesBeforeCut < 0) { return; }
     Board now = memory();
-    if (same(readback(), now)) { current.whole = now; }
+    if (same(readback(), now))
+    {
+      History kept = readHistory();
+      check("save-keeps-history-with-the-pet", historySame(kept, history), [&] {
+        return str("the save wrote the pet without the history now in memory");
+      });
+      current.whole = now;
+      current.wholeHistory = kept;
+    }
   }
 
   [[noreturn]] void reboot(int bootWrites)
@@ -1511,6 +1610,11 @@ namespace fuzz
     check("cut-keeps-a-whole-save", same(left, current.whole), [&] {
       return str("power failed after %d writes since %s, and the next boot loads %s, but the last save NVS held whole was %s", landed,
                  current.armedAt.c_str(), describe(left, current.whole).c_str(), describe(current.whole, left).c_str());
+    });
+    History leftHistory = readHistory();
+    check("cut-keeps-history-with-the-pet", historySame(leftHistory, current.wholeHistory), [&] {
+      return str("power failed after %d writes since %s, and the history NVS kept is not the one saved with that pet", landed,
+                 current.armedAt.c_str());
     });
     checkSaved(left.pet, "after the power cut, NVS holds the pet with");
     if (!booting && (M5.Rtc.base != current.rtcBase || M5.Rtc.baseMs != current.rtcBaseMs)) { checkClockCut(left.pet); }
