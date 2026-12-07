@@ -3,7 +3,8 @@
 
 Not the feature. Draws the proposed screens at 320x240 with the same rock
 strips, RGB565 colors, Press Start 2P bitmap, and centering rules the sketch
-uses, over a simulator shot from sprites/previews. Run from the repo root:
+uses, over a simulator shot from sprites/previews. The log sheet is shown at
+the top of its scroll and scrolled to the bottom. Run from the repo root:
 
   python3 tools/sim/proposal_screens.py
 """
@@ -114,11 +115,16 @@ class Screen:
             self.px.append(row)
         self.texts = []
         self.buttons = []
+        self.clip = None
 
     def get(self, x, y):
         return self.px[y][x]
 
     def put(self, x, y, color):
+        if self.clip is not None:
+            x0, y0, x1, y1 = self.clip
+            if not (x0 <= x < x1 and y0 <= y < y1):
+                return
         if 0 <= x < SCREEN_W and 0 <= y < SCREEN_H:
             self.px[y][x] = color
 
@@ -290,6 +296,11 @@ def rock_button(screen, theme, x, y, w, h, label, color=PAPER, fill=None):
         screen.vline(x + BTN_T, y + BTN_T, h - BTN_T * 2, shadow)
     draw_frame(screen, theme, False, x, y, w, h)
     face = (x + BTN_T, y + BTN_T, w - 2 * BTN_T, h - 2 * BTN_T)
+    # A tile scrolled fully out of the window has no label to center.
+    if screen.clip is not None:
+        x0, y0, x1, y1 = screen.clip
+        if x + w <= x0 or y + h <= y0 or x >= x1 or y >= y1:
+            return
     screen.buttons.append((face, label))
     if label:
         draw_centered(screen, *face, label, 1, color)
@@ -429,35 +440,52 @@ def tool_row(labels, y):
     return rects
 
 
-def draw_log(screen):
-    """The log sheet grown to the bottom edge so HISTORY fits as a real tile."""
-    panel = (16, 20, 288, 220)
-    sheet_title(screen, "dusty", "LOG", panel)
+# The log grid scrolls under a fixed header. Content y is 0 at the first
+# workout row. The window is the 128px under the title, inside the frame.
+LOG_WINDOW = (26, 62, 294, 190)
+LOG_SCROLL_MAX = 40
+
+
+def draw_work_tile(screen, x, y, label, points):
+    draw_fill(screen, "dusty", x, y, 128, 40, BTN_T)
+    draw_frame(screen, "dusty", False, x, y, 128, 40)
+    inner_x = x + BTN_T
+    inner_w = 128 - 2 * BTN_T
+    top = y + (40 - (CAP * 2 + 5)) // 2
+    draw_centered(screen, inner_x, top, inner_w, CAP, label, 1, PAPER)
+    draw_centered(screen, inner_x, top + CAP + 5, inner_w, CAP, points, 1, NAME)
+
+
+def draw_log_bar(screen, scroll):
+    """A 3px bar in the gutter between the tiles and the rock."""
+    track_x, track_y, track_w, track_h = 291, 66, 3, 120
+    content_h = 168  # rows through HISTORY, plus the 4px gap under the last row
+    thumb_h = track_h * (LOG_WINDOW[3] - LOG_WINDOW[1]) // content_h
+    travel = track_h - thumb_h
+    thumb_y = track_y + (0 if LOG_SCROLL_MAX == 0 else travel * scroll // LOG_SCROLL_MAX)
+    track = scale565(FILLS["dusty"], 1, 2)
+    screen.fill(track_x, track_y, track_w, track_h, track)
+    screen.fill(track_x, thumb_y, track_w, thumb_h, pack(NAME))
+
+
+def draw_log(screen, scroll):
+    """Today's panel. The header stays. The tiles scroll to reveal HISTORY."""
+    sheet_title(screen, "dusty", "LOG", PANEL)
     chip_w = labelled_width("SESSION")
-    chip = (panel[0] + panel[2] - PANEL_T - 4 - chip_w, panel[1] + PANEL_T, chip_w, 28)
+    chip = (PANEL[0] + PANEL[2] - PANEL_T - 4 - chip_w, PANEL[1] + PANEL_T, chip_w, 28)
     rock_button(screen, "dusty", *chip, "SESSION")
-    draw_right(screen, chip[0] - 8, panel[1] + PANEL_T, 28, "TODAY +12/40", 1, PAPER)
-    work = [
-        (30, 62, "WARM-UP", "+3"), (162, 62, "TRAINING", "+5"),
-        (30, 106, "ENDURANCE", "+5"), (162, 106, "REST", "+4"),
-    ]
-    for x, y, label, points in work:
-        draw_fill(screen, "dusty", x, y, 128, 40, BTN_T)
-        draw_frame(screen, "dusty", False, x, y, 128, 40)
-        inner_x = x + BTN_T
-        inner_w = 128 - 2 * BTN_T
-        top = y + (40 - (CAP * 2 + 5)) // 2
-        draw_centered(screen, inner_x, top, inner_w, CAP, label, 1, PAPER)
-        draw_centered(screen, inner_x, top + CAP + 5, inner_w, CAP, points, 1, NAME)
-    for rect in tool_row(["CLIMBER", "CLOCK", "STATS"], 150):
+    draw_right(screen, chip[0] - 8, PANEL[1] + PANEL_T, 28, "TODAY +12/40", 1, PAPER)
+    screen.clip = LOG_WINDOW
+    origin = LOG_WINDOW[1] - scroll
+    draw_work_tile(screen, 30, origin + 0, "WARM-UP", "+3")
+    draw_work_tile(screen, 162, origin + 0, "TRAINING", "+5")
+    draw_work_tile(screen, 30, origin + 44, "ENDURANCE", "+5")
+    draw_work_tile(screen, 162, origin + 44, "REST", "+4")
+    for rect in tool_row(["CLIMBER", "CLOCK", "STATS", "PLAY"], origin + 88):
         rock_button(screen, "dusty", *rect)
-    for rect in tool_row(["CLOSE", "PLAY", "HISTORY"], 190):
-        rock_button(screen, "dusty", *rect)
-    # The sheet covers the on-screen button bar. The 16px gutters beside the
-    # panel stay the bar's ink, not a sliver of the buttons that were there.
-    ink = pack(INK)
-    screen.fill(0, 200, 16, 40, ink)
-    screen.fill(304, 200, 16, 40, ink)
+    rock_button(screen, "dusty", 30, origin + 128, 260, 36, "HISTORY")
+    draw_log_bar(screen, scroll)
+    screen.clip = None
 
 
 def check(screen, where):
@@ -538,7 +566,8 @@ def main():
         "grade-rope.png": (base, lambda s: draw_picker(s, "SEND", ROPE, False)),
         "history.png": (base, draw_history),
         "session-detail.png": (base, draw_detail),
-        "log-history.png": (logged, draw_log),
+        "log-top.png": (logged, lambda s: draw_log(s, 0)),
+        "log-bottom.png": (logged, lambda s: draw_log(s, LOG_SCROLL_MAX)),
     }
     for name, (shot, draw) in screens.items():
         screen = Screen(shot)
