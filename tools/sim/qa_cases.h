@@ -1,4 +1,4 @@
-// The acceptance cases tools/sim/qa.py runs, one per behavior the README's "How to use this version" documents.
+// The acceptance cases tools/sim/qa.py runs, one per behavior docs/device-guide.md's "How to use this version" documents.
 
 std::vector<Action> join(std::initializer_list<std::vector<Action>> parts)
 {
@@ -631,7 +631,7 @@ std::vector<Scenario> qaCases(void)
   };
   cases.insert(cases.end(), catchGame.begin(), catchGame.end());
 
-  // Life stages and stats. The README gives the stages' logged days and the week.
+  // Life stages and stats. The device guide gives the stages' logged days and the week.
   auto kipAfter = [](int loggedDays, int stage) { return grown(1, loggedDays, stage); };
   std::vector<Scenario> growth = {
     {"a-logged-day-counts-once-however-many-logs-it-gets", kip, join({{
