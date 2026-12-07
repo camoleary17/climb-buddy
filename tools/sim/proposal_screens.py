@@ -3,8 +3,8 @@
 
 Not the feature. Draws the proposed screens at 320x240 with the same rock
 strips, RGB565 colors, Press Start 2P bitmap, and centering rules the sketch
-uses, over a simulator shot from sprites/previews. The log sheet is shown at
-the top of its scroll and scrolled to the bottom. Run from the repo root:
+uses, over a simulator shot from sprites/previews. The log sheet and each
+grade list are shown at the top, middle, and end of their scroll. Run from the repo root:
 
   python3 tools/sim/proposal_screens.py
 """
@@ -337,17 +337,42 @@ def dim_buttons(screen, labels, gold=None):
             screen.blend(x, 204, w, 32, INK, 150)
 
 
-def grade_grid():
-    left, top, cell, gap = 30, 62, (62, 38), 4
-    rects = []
-    for index in range(12):
-        col, row = index % 4, index // 4
-        rects.append((left + col * (cell[0] + gap), top + row * (cell[1] + gap), cell[0], cell[1]))
-    return rects
+# Four columns of the same 62x38 tiles as before. A row pitch of 42px puts
+# three whole rows in the window and parks the next row exactly on the clip.
+GRADE_COLS = 4
+GRADE_W, GRADE_H = 62, 38
+GRADE_PITCH = 42
+GRADE_VIEW_H = GRADE_PITCH * 3
+GRADE_WINDOW = (26, 62, 294, 62 + GRADE_VIEW_H)
 
 
-BOULDER = ["VB", "V0", "V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10+"]
-ROPE = ["5.6", "5.7", "5.8", "5.9", "5.10-", "5.10+", "5.11-", "5.11+", "5.12-", "5.12+", "5.13-", "5.13"]
+def grade_list(kind):
+    if kind == "boulder":
+        return ["VB"] + ["V%d" % n for n in range(18)]
+    names = ["5.%d" % n for n in range(10)]
+    for number in range(10, 16):
+        names.extend("5.%d%s" % (number, letter) for letter in "abcd")
+    return names
+
+
+BOULDER = grade_list("boulder")
+ROPE = grade_list("rope")
+assert BOULDER == ["VB"] + ["V%d" % n for n in range(18)] and len(BOULDER) == 19
+assert ROPE[0] == "5.0" and ROPE[9] == "5.9" and ROPE[10] == "5.10a" and ROPE[-1] == "5.15d" and len(ROPE) == 34
+
+
+def grade_content_h(count):
+    return ((count + GRADE_COLS - 1) // GRADE_COLS) * GRADE_PITCH
+
+
+def grade_scroll_max(count):
+    return grade_content_h(count) - GRADE_VIEW_H
+
+
+def scroll_to_grade(count, index):
+    """Put the grade's row in the middle of the window, clamped to the ends."""
+    row = index // GRADE_COLS
+    return max(0, min(grade_scroll_max(count), row * GRADE_PITCH - GRADE_PITCH))
 
 
 def toggles():
@@ -360,14 +385,32 @@ def toggles():
     return boulder, rope
 
 
-def draw_picker(screen, title, grades, boulder_on):
+def draw_grade_bar(screen, scroll, scroll_max, content_h):
+    """The same 3px bar as the log sheet, in the gutter beside the grades."""
+    track_x, track_y, track_w = 291, 66, 3
+    track_h = GRADE_VIEW_H - 8
+    thumb_h = track_h * GRADE_VIEW_H // content_h
+    travel = track_h - thumb_h
+    thumb_y = track_y if scroll_max == 0 else track_y + travel * scroll // scroll_max
+    screen.fill(track_x, track_y, track_w, track_h, scale565(FILLS["dusty"], 1, 2))
+    screen.fill(track_x, thumb_y, track_w, thumb_h, pack(NAME))
+
+
+def draw_picker(screen, title, grades, boulder_on, scroll, selected):
     sheet_title(screen, "dusty", title, PANEL)
     boulder, rope = toggles()
     half = scale565(FILLS["dusty"], 1, 2)
     rock_button(screen, "dusty", *boulder, "BOULDER", NAME if boulder_on else PAPER, None if boulder_on else half)
     rock_button(screen, "dusty", *rope, "ROPE", NAME if not boulder_on else PAPER, None if not boulder_on else half)
-    for rect, label in zip(grade_grid(), grades):
-        rock_button(screen, "dusty", *rect, label)
+    screen.clip = GRADE_WINDOW
+    origin = GRADE_WINDOW[1] - scroll
+    for index, label in enumerate(grades):
+        col, row = index % GRADE_COLS, index // GRADE_COLS
+        x = 30 + col * (GRADE_W + 4)
+        y = origin + row * GRADE_PITCH
+        rock_button(screen, "dusty", x, y, GRADE_W, GRADE_H, label, NAME if index == selected else PAPER)
+    draw_grade_bar(screen, scroll, grade_scroll_max(len(grades)), grade_content_h(len(grades)))
+    screen.clip = None
     dim_buttons(screen, ["ATTEMPT", "SKIP", "SEND"], gold="SKIP")
 
 
@@ -377,10 +420,10 @@ def draw_history(screen):
     # Same slot as TODAY on the log sheet: scale-1, centered on the title, 8px before the chip.
     draw_right(screen, chip[0] - 8, PANEL[1] + PANEL_T, 28, "4 OF 8", 1, PAPER)
     rows = [
-        ("NOW", "4 ATT", "2 SND", "V4", True),
-        ("DEC 6", "8 ATT", "3 SND", "V6", False),
-        ("DEC 4+", "5 ATT", "1 SND", "5.11-", False),
-        ("DEC 2", "11 ATT", "4 SND", "V10+", False),
+        ("NOW", "4 ATT", "2 SND", "V8", True),
+        ("DEC 6", "8 ATT", "3 SND", "V12", False),
+        ("DEC 4+", "5 ATT", "1 SND", "5.12d", False),
+        ("DEC 2", "11 ATT", "4 SND", "V17", False),
     ]
     for index, (date, att, snd, best, current) in enumerate(rows):
         y = 62 + index * 32
@@ -403,11 +446,11 @@ def draw_detail(screen):
     lines = [
         ("ROPE", None, True, 34),
         ("SENDS", None, True, 34),
-        ("5.11-", "x1", False, 50),
+        ("5.12d", "x1", False, 50),
         ("ATTEMPTS", None, True, 34),
-        ("5.12-", "x1", False, 50),
-        ("5.11-", "x2", False, 50),
-        ("5.10+", "x1", False, 50),
+        ("5.13a", "x1", False, 50),
+        ("5.12d", "x2", False, 50),
+        ("5.11a", "x1", False, 50),
         ("NO GRADE", "1", True, 34),
     ]
     top = 66
@@ -562,8 +605,12 @@ def main():
     base = Image.open(PREVIEWS / "dusty-okay.png")
     logged = Image.open(PREVIEWS / "dusty-log.png")
     screens = {
-        "grade-boulder.png": (base, lambda s: draw_picker(s, "ATTEMPT", BOULDER, True)),
-        "grade-rope.png": (base, lambda s: draw_picker(s, "SEND", ROPE, False)),
+        "grade-boulder-top.png": (base, lambda s: draw_picker(s, "ATTEMPT", BOULDER, True, 0, BOULDER.index("V2"))),
+        "grade-boulder-mid.png": (base, lambda s: draw_picker(s, "ATTEMPT", BOULDER, True, scroll_to_grade(len(BOULDER), BOULDER.index("V8")), BOULDER.index("V8"))),
+        "grade-boulder-end.png": (base, lambda s: draw_picker(s, "ATTEMPT", BOULDER, True, grade_scroll_max(len(BOULDER)), BOULDER.index("V17"))),
+        "grade-rope-top.png": (base, lambda s: draw_picker(s, "SEND", ROPE, False, 0, ROPE.index("5.4"))),
+        "grade-rope-mid.png": (base, lambda s: draw_picker(s, "SEND", ROPE, False, scroll_to_grade(len(ROPE), ROPE.index("5.11d")), ROPE.index("5.11d"))),
+        "grade-rope-end.png": (base, lambda s: draw_picker(s, "SEND", ROPE, False, grade_scroll_max(len(ROPE)), ROPE.index("5.15d"))),
         "history.png": (base, draw_history),
         "session-detail.png": (base, draw_detail),
         "log-top.png": (logged, lambda s: draw_log(s, 0)),
