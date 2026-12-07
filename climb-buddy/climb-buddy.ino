@@ -2,10 +2,10 @@
   climb-buddy
 
   A climbing pet for the M5Stack Core2.
-  Tap Attempt or Send to log one.
+  Tap Attempt or Send, then a grade or Skip, to log one.
   Tap the climber to pet it.
   Tap Log for warm-up, training, endurance, rest, the session, climber, clock,
-  stats, and play.
+  stats, play, and history.
   Tap UNDO, top right, within 5 seconds to take back the last log.
   Hold for half a second to choose a different climber.
 
@@ -22,11 +22,29 @@
 #include "day.h"
 #include "trace.h"
 
+History history;
+History undoHistory;
+
 int pickIndex = 0;
 Screen screen = Screen::Play;
 bool selectCanReturn = false;
 int overlay = kOverlayNone;
 Held held = {};
+int logScroll = 0;
+int gradeScroll = 0;
+int historyScroll = 0;
+int detailScroll = 0;
+int detailSession = -1;
+int detailTotal = 0;
+bool gradeSend = false;
+// The toggle on the grade sheet. It is saved with the climb, not on its own.
+int gradeRope = 0;
+int pendingGrade = kGradeSkip;
+bool dragScroll = false;
+int dragX = 0;
+int dragY = 0;
+int dragFrom = 0;
+int dragOverlay = kOverlayNone;
 const int kNoOwner = -1;
 int ownerId = kNoOwner;
 
@@ -223,15 +241,20 @@ void logAct(LogKind kind, int act, int scale) {
   int today = readRtc();
   beginAct(characterIndex, act);
   undoTo = pet;
+  undoHistory = history;
   undoSaved = true;
   undoSince = millis();
   int got = applyLog(pet, kind, today);
+  if (kind == LogKind::Attempt || kind == LogKind::Send) {
+    historyAdd(history, kind == LogKind::Send, gradeRope != 0, pendingGrade, pet.progress.ymd);
+  }
   startPop(got > 0 ? kPopPoints : kPopMax, got, scale);
   startLevelUp(undoTo.growth.stage, pet.growth.stage, millis(), characterIndex, act);
 }
 
 void undo() {
   pet = undoTo;
+  history = undoHistory;
   undoLevelUp(pet.growth.stage);
   undoSaved = false;
   cancelAction();
@@ -258,6 +281,71 @@ void logSend() {
   remember();
 }
 
+void openGrade(bool send) {
+  gradeSend = send;
+  gradeRope = history.rope ? 1 : 0;
+  overlay = kOverlayGrade;
+  dragScroll = false;
+  int last = gradeRope ? history.lastRope : history.lastBoulder;
+  gradeScroll = gradeScrollFor(gradeRope != 0, last == kGradeUnset ? -1 : last);
+}
+
+void commitGrade(int index) {
+  pendingGrade = index;
+  bool send = gradeSend;
+  overlay = kOverlayNone;
+  dragScroll = false;
+  if (send) {
+    logSend();
+  } else {
+    logAttempt();
+  }
+}
+
+int scrollMaxNow() {
+  if (overlay == kOverlayLog) {
+    return kLogScrollMax;
+  }
+  if (overlay == kOverlayGrade) {
+    return gradeScrollMax(gradeRope != 0);
+  }
+  if (overlay == kOverlayHistory) {
+    return historyScrollMax(historyRows(history));
+  }
+  if (overlay == kOverlayDetail) {
+    return detailScrollMax(detailTotal);
+  }
+  return 0;
+}
+
+int &scrollNow() {
+  if (overlay == kOverlayGrade) {
+    return gradeScroll;
+  }
+  if (overlay == kOverlayHistory) {
+    return historyScroll;
+  }
+  if (overlay == kOverlayDetail) {
+    return detailScroll;
+  }
+  return logScroll;
+}
+
+bool scrollableOverlay(int which) {
+  return which == kOverlayLog || which == kOverlayGrade || which == kOverlayHistory || which == kOverlayDetail;
+}
+
+void clampScroll() {
+  int &scroll = scrollNow();
+  int limit = scrollMaxNow();
+  if (scroll < 0) {
+    scroll = 0;
+  }
+  if (scroll > limit) {
+    scroll = limit;
+  }
+}
+
 void logTile(LogTile tile) {
   if (tile == LogTile::WarmUp) {
     logAct(LogKind::WarmUp, kActBoost, 1);
@@ -282,6 +370,10 @@ void logTile(LogTile tile) {
   } else if (tile == LogTile::Play) {
     overlay = kOverlayGame;
     startGame(game, millis());
+    return;
+  } else if (tile == LogTile::History) {
+    overlay = kOverlayHistory;
+    historyScroll = 0;
     return;
   } else {
     return;
@@ -440,6 +532,7 @@ int readRtc() {
     // The undo snapshot belongs to the old day.
     closeUndo();
     rollToToday(pet, today);
+    historyNoteDay(history, today);
     remember();
   }
   return today;
@@ -487,11 +580,44 @@ Held heldAt(int x, int y) {
     }
   } else if (y >= kButtonY) {
     BarButton button = buttonAt(x);
-    h.part = HeldPart::Bar;
-    h.bar = overlay == kOverlayLog && button != BarButton::Log ? BarButton::None : button;
+    if (overlay == kOverlayGrade && button == BarButton::Log) {
+      h.part = HeldPart::Grade;
+      h.index = kGradeSkip;
+    } else if (overlay == kOverlayNone || (overlay == kOverlayLog && button == BarButton::Log)) {
+      h.part = HeldPart::Bar;
+      h.bar = button;
+    }
   } else if (overlay == kOverlayLog) {
     h.part = HeldPart::Log;
-    h.tile = logTileAt(x, y);
+    h.tile = logTileAt(x, y, logScroll);
+  } else if (overlay == kOverlayGrade) {
+    if (inRect(gradeToggleHit(false), x, y)) {
+      h.part = HeldPart::GradeMode;
+      h.index = 0;
+    } else if (inRect(gradeToggleHit(true), x, y)) {
+      h.part = HeldPart::GradeMode;
+      h.index = 1;
+    } else {
+      int grade = gradeAt(x, y, gradeRope != 0, gradeScroll);
+      if (grade >= 0) {
+        h.part = HeldPart::Grade;
+        h.index = grade;
+      }
+    }
+  } else if (overlay == kOverlayHistory) {
+    if (inRect(chipTouchRect(backChipRect()), x, y)) {
+      h.part = HeldPart::Back;
+    } else {
+      int row = historyRowAt(x, y, historyRows(history), historyScroll);
+      if (row >= 0) {
+        h.part = HeldPart::HistoryRow;
+        h.index = row;
+      }
+    }
+  } else if (overlay == kOverlayDetail) {
+    if (inRect(chipTouchRect(backChipRect()), x, y)) {
+      h.part = HeldPart::Back;
+    }
   } else if (undoOpen(millis()) && inRect(kUndoRect, x, y)) {
     h.part = HeldPart::Undo;
   } else if (inRect(petRect(shown.play.actor), x, y)) {
@@ -503,15 +629,32 @@ Held heldAt(int x, int y) {
 void release(const Held &h) {
   if (h.part == HeldPart::Bar) {
     if (h.bar == BarButton::Attempt) {
-      logAttempt();
+      openGrade(false);
     } else if (h.bar == BarButton::Log) {
-      overlay = overlay == kOverlayLog ? kOverlayNone : kOverlayLog;
+      if (overlay == kOverlayLog) {
+        overlay = kOverlayNone;
+      } else {
+        overlay = kOverlayLog;
+        logScroll = 0;
+      }
     } else {
-      logSend();
+      openGrade(true);
     }
+  } else if (h.part == HeldPart::Grade) {
+    commitGrade(h.index);
+  } else if (h.part == HeldPart::GradeMode) {
+    gradeRope = h.index ? 1 : 0;
+    int last = gradeRope ? history.lastRope : history.lastBoulder;
+    gradeScroll = gradeScrollFor(gradeRope != 0, last == kGradeUnset ? -1 : last);
+  } else if (h.part == HeldPart::HistoryRow) {
+    detailSession = historySessionAt(history, h.index);
+    detailScroll = 0;
+    detailTotal = 0;
+    overlay = kOverlayDetail;
   } else if (h.part == HeldPart::Pet) {
     petClimber();
   } else if (h.part == HeldPart::Summary) {
+    historyClose(history);
     pet.session = {};
     remember();
     overlay = kOverlayNone;
@@ -520,7 +663,7 @@ void release(const Held &h) {
   } else if (h.part == HeldPart::Log) {
     logTile(h.tile);
   } else if (h.part == HeldPart::Back) {
-    overlay = kOverlayLog;
+    overlay = overlay == kOverlayDetail ? kOverlayHistory : kOverlayLog;
   } else if (h.part == HeldPart::Again) {
     startGame(game, millis());
   } else if (h.part == HeldPart::Undo) {
@@ -604,11 +747,44 @@ Scene buildScene(uint32_t now) {
     play.undo = {true, (int)((kUndoLineW * left + kUndoMs - 1) / kUndoMs), held.part == HeldPart::Undo};
   }
   play.status = {pet.happiness, clockMonth, clockDay, clockHour, clockMinute};
-  play.buttons = {overlay, held.part == HeldPart::Bar ? held.bar : BarButton::None};
+  BarButton pressed = held.part == HeldPart::Bar ? held.bar : BarButton::None;
+  if (held.part == HeldPart::Grade && held.index == kGradeSkip) {
+    pressed = BarButton::Log;
+  }
+  play.buttons = {overlay, pressed};
   play.overlay.kind = overlay;
   When when = {clockYear, clockMonth, clockDay, clockHour, clockMinute};
   if (overlay == kOverlayLog) {
-    play.overlay.log = {pet.progress.gained, held.part == HeldPart::Log ? held.tile : LogTile::None};
+    play.overlay.log = {pet.progress.gained, held.part == HeldPart::Log ? held.tile : LogTile::None, logScroll};
+  } else if (overlay == kOverlayGrade) {
+    int last = gradeRope ? history.lastRope : history.lastBoulder;
+    int down = -1;
+    if (held.part == HeldPart::Grade && held.index != kGradeSkip) {
+      down = held.index;
+    } else if (held.part == HeldPart::GradeMode) {
+      down = held.index ? -3 : -2;
+    }
+    play.overlay.grade = {gradeSend, gradeRope != 0, gradeScroll, last == kGradeUnset ? -1 : (int)last, down};
+  } else if (overlay == kOverlayHistory) {
+    HistorySheet &hs = play.overlay.history;
+    hs = {};
+    hs.rows = historyRows(history);
+    hs.scroll = historyScroll;
+    hs.down = held.part == HeldPart::HistoryRow ? held.index : (held.part == HeldPart::Back ? -2 : -1);
+    if (hs.rows > kHistVisible) {
+      snprintf(hs.page, sizeof(hs.page), "%d OF %d", kHistVisible, hs.rows);
+    }
+    int first = historyScroll / kHistRowPitch;
+    for (int i = 0; i < kHistSlots; i++) {
+      int session = historySessionAt(history, first + i);
+      if (session >= 0) {
+        fillHistoryRow(hs.lines[i], history, session);
+      }
+    }
+  } else if (overlay == kOverlayDetail) {
+    play.overlay.detail.backDown = held.part == HeldPart::Back;
+    play.overlay.detail.scroll = detailScroll;
+    fillDetail(play.overlay.detail, history, detailSession);
   } else if (overlay == kOverlaySummary) {
     play.overlay.summary = {currentSummary(), pet.progress.gained, when, held.part == HeldPart::Summary};
   } else if (overlay == kOverlayClock) {
@@ -1016,6 +1192,8 @@ bool stepPresence(uint32_t now) {
 
 // setup() runs once, when the Core2 powers on or resets.
 void setup() {
+  historyClear(history);
+  historyClear(undoHistory);
   M5.begin();
   M5.Display.setTextWrap(false);
   M5.Touch.setHoldThresh(kHoldMs);
@@ -1084,6 +1262,11 @@ bool handleTouch(uint32_t now) {
     Held was = held;
     ownerId = pressed->id;
     held = heldAt(pressed->x, pressed->y);
+    dragScroll = false;
+    dragX = pressed->x;
+    dragY = pressed->y;
+    dragOverlay = overlay;
+    dragFrom = scrollableOverlay(overlay) ? scrollNow() : 0;
     traceTouchDown(*pressed, held);
     clockRepeatAt = now + kClockRepeatDelayMs;
     return !sameHeld(held, was);
@@ -1106,6 +1289,25 @@ bool handleTouch(uint32_t now) {
     return true;
   }
   bool acted = false;
+  if (scrollableOverlay(dragOverlay) && dragOverlay == overlay && !dragScroll) {
+    int dx = owner->x - dragX;
+    int dy = owner->y - dragY;
+    if (dx * dx + dy * dy >= 64) {
+      dragScroll = true;
+      held = {};
+      acted = true;
+    }
+  }
+  if (dragScroll && dragOverlay == overlay) {
+    int next = dragFrom + (dragY - owner->y);
+    int &scroll = scrollNow();
+    if (scroll != next) {
+      scroll = next;
+      clampScroll();
+      acted = true;
+    }
+    return acted;
+  }
   if (holding(held) && !sameHeld(heldAt(owner->x, owner->y), held)) {
     held = {};
     acted = true;

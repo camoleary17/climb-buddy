@@ -208,8 +208,18 @@ namespace sim
 
   const Target kTargets[] = {
     {"attempt", 52, 220, {4, 204, 100, 32}},
+    {"attempt.only", 52, 220, {4, 204, 100, 32}},
     {"log", 160, 220, {110, 204, 100, 32}},
     {"send", 266, 220, {216, 204, 100, 32}},
+    {"send.only", 266, 220, {216, 204, 100, 32}},
+    {"log.pan-from", 80, 150, kUntimed},
+    {"log.pan-to", 80, 110, kUntimed},
+    {"log.pan-far", 80, 70, kUntimed},
+    {"log.pan-back-from", 80, 100, kUntimed},
+    {"log.pan-back-to", 80, 180, kUntimed},
+    {"log.short-from", 80, 150, kUntimed},
+    {"log.short-to", 80, 156, kUntimed},
+    {"log.history", 160, 168, kUntimed},
     {"scene-left", 20, 60, kUntimed},
     {"scene-right", 260, 110, kUntimed},
     centerOf("log.warmup", logTileRect(LogTile::WarmUp)),
@@ -582,6 +592,150 @@ namespace sim
     {
       all.push_back({"fuzz-" + std::to_string(seed), {}, {}, false, CLIMB_BUDDY_UI, seed});
     }
+
+    // Screenshots of the grade sheet, the scrolling log sheet, and history.
+    // Not part of --all: the named run from tools/sim/previews.py records them.
+    std::vector<Action> gradeSteps;
+    std::vector<Action> historySteps;
+    auto onto = [](std::vector<Action> &dest, const Action &step) { dest.push_back(step); };
+    auto pans = [&](std::vector<Action> &dest, int n) {
+      for (int i = 0; i < n; ++i) { onto(dest, slide("log.pan-from", "log.pan-to")); }
+    };
+    auto climb = [&](std::vector<Action> &dest, bool send, const char *grade, int n) {
+      onto(dest, tap(send ? "send.only" : "attempt.only"));
+      onto(dest, wait(220));
+      pans(dest, n);
+      onto(dest, tapLabel(grade));
+      onto(dest, wait(240));
+    };
+    auto closeSession = [&](std::vector<Action> &dest) {
+      onto(dest, tap("log"));
+      onto(dest, wait(180));
+      onto(dest, tap("log.end"));
+      onto(dest, wait(180));
+      onto(dest, tap("summary.close"));
+      onto(dest, wait(220));
+    };
+    onto(gradeSteps, tap("log"));
+    onto(gradeSteps, wait(200));
+    onto(gradeSteps, tap("log.warmup"));
+    onto(gradeSteps, wait(250));
+    onto(gradeSteps, tap("log"));
+    onto(gradeSteps, wait(200));
+    onto(gradeSteps, tap("log.training"));
+    onto(gradeSteps, wait(250));
+    onto(gradeSteps, tap("log"));
+    onto(gradeSteps, wait(200));
+    onto(gradeSteps, tap("log.rest"));
+    onto(gradeSteps, wait(250));
+    onto(gradeSteps, tap("log"));
+    onto(gradeSteps, wait(300));
+    onto(gradeSteps, shot("log-top"));
+    onto(gradeSteps, slide("log.pan-from", "log.pan-to"));
+    onto(gradeSteps, wait(200));
+    onto(gradeSteps, shot("log-bottom"));
+    onto(gradeSteps, tap("log"));
+    onto(gradeSteps, wait(200));
+    climb(gradeSteps, false, "V2", 0);
+    onto(gradeSteps, tap("attempt.only"));
+    onto(gradeSteps, wait(250));
+    onto(gradeSteps, shot("grade-boulder-top"));
+    onto(gradeSteps, tapLabel("V8"));
+    onto(gradeSteps, wait(240));
+    onto(gradeSteps, tap("attempt.only"));
+    onto(gradeSteps, wait(250));
+    onto(gradeSteps, shot("grade-boulder-mid"));
+    pans(gradeSteps, 3);
+    onto(gradeSteps, tapLabel("V17"));
+    onto(gradeSteps, wait(240));
+    onto(gradeSteps, tap("attempt.only"));
+    onto(gradeSteps, wait(250));
+    onto(gradeSteps, shot("grade-boulder-end"));
+    onto(gradeSteps, tapLabel("ROPE"));
+    onto(gradeSteps, wait(200));
+    onto(gradeSteps, tapLabel("5.4"));
+    onto(gradeSteps, wait(240));
+    onto(gradeSteps, tap("send.only"));
+    onto(gradeSteps, wait(250));
+    onto(gradeSteps, shot("grade-rope-top"));
+    pans(gradeSteps, 4);
+    onto(gradeSteps, tapLabel("5.11d"));
+    onto(gradeSteps, wait(240));
+    onto(gradeSteps, tap("send.only"));
+    onto(gradeSteps, wait(250));
+    onto(gradeSteps, shot("grade-rope-mid"));
+    pans(gradeSteps, 4);
+    onto(gradeSteps, tapLabel("5.15d"));
+    onto(gradeSteps, wait(240));
+    onto(gradeSteps, tap("send.only"));
+    onto(gradeSteps, wait(250));
+    onto(gradeSteps, shot("grade-rope-end"));
+    all.push_back({"grades-preview", {0, 50, true}, gradeSteps, false, 99});
+
+    for (int day = 28; day <= 30; ++day)
+    {
+      onto(historySteps, setRtc(2026, 11, day, 10, 0));
+      onto(historySteps, wait(400));
+      climb(historySteps, false, "SKIP", 0);
+      closeSession(historySteps);
+    }
+    onto(historySteps, setRtc(2026, 12, 1, 10, 0));
+    onto(historySteps, wait(400));
+    climb(historySteps, false, "SKIP", 0);
+    closeSession(historySteps);
+    onto(historySteps, setRtc(2026, 12, 2, 10, 0));
+    onto(historySteps, wait(400));
+    climb(historySteps, true, "V17", 3);
+    for (int i = 0; i < 3; ++i) { climb(historySteps, true, "V17", 0); }
+    for (int i = 0; i < 11; ++i) { climb(historySteps, false, "SKIP", 0); }
+    closeSession(historySteps);
+    onto(historySteps, setRtc(2026, 12, 4, 10, 0));
+    onto(historySteps, wait(400));
+    onto(historySteps, tap("send.only"));
+    onto(historySteps, wait(220));
+    onto(historySteps, tapLabel("ROPE"));
+    onto(historySteps, wait(180));
+    pans(historySteps, 4);
+    onto(historySteps, tapLabel("5.12d"));
+    onto(historySteps, wait(240));
+    climb(historySteps, false, "5.13a", 0);
+    climb(historySteps, false, "5.12d", 0);
+    climb(historySteps, false, "5.12d", 0);
+    pans(historySteps, 0);
+    onto(historySteps, tap("attempt.only"));
+    onto(historySteps, wait(220));
+    onto(historySteps, slide("log.pan-back-from", "log.pan-back-to"));
+    onto(historySteps, wait(80));
+    onto(historySteps, tapLabel("5.11a"));
+    onto(historySteps, wait(240));
+    climb(historySteps, false, "SKIP", 0);
+    onto(historySteps, setRtc(2026, 12, 5, 9, 0));
+    onto(historySteps, wait(700));
+    closeSession(historySteps);
+    onto(historySteps, setRtc(2026, 12, 6, 10, 0));
+    onto(historySteps, wait(400));
+    onto(historySteps, tap("send.only"));
+    onto(historySteps, wait(220));
+    onto(historySteps, tapLabel("BOULDER"));
+    onto(historySteps, wait(180));
+    onto(historySteps, tapLabel("V12"));
+    onto(historySteps, wait(240));
+    for (int i = 0; i < 2; ++i) { climb(historySteps, true, "V12", 0); }
+    for (int i = 0; i < 8; ++i) { climb(historySteps, false, "SKIP", 0); }
+    closeSession(historySteps);
+    for (int i = 0; i < 2; ++i) { climb(historySteps, true, "V8", 0); }
+    for (int i = 0; i < 4; ++i) { climb(historySteps, false, "SKIP", 0); }
+    onto(historySteps, tap("log"));
+    onto(historySteps, wait(200));
+    onto(historySteps, slide("log.pan-from", "log.pan-to"));
+    onto(historySteps, wait(200));
+    onto(historySteps, tap("log.history"));
+    onto(historySteps, wait(300));
+    onto(historySteps, shot("history"));
+    onto(historySteps, tapLabel("DEC 4+"));
+    onto(historySteps, wait(300));
+    onto(historySteps, shot("session-detail"));
+    all.push_back({"history-preview", {0, 50, true}, historySteps, false, 99});
     return all;
   }
 
@@ -718,7 +872,7 @@ namespace sim
       memcpy(previous, now, sizeof(previous));
     }
 
-#ifdef SIM_QA
+#if defined(SIM_QA) || defined(SIM_LABELS)
     std::vector<Printed> screen;
     std::vector<Printed> painting;
     // Every run printed since boot, less those a later run printed over. A
@@ -972,6 +1126,9 @@ namespace sim
       M5.Display.touch.move(finger, to.x, to.y);
       run(ms - ms / 2);
       M5.Display.touch.lift(finger);
+      // A loop has to see the finger leave. The next land reuses its id, and a
+      // sample that missed the gap would keep the old drag going.
+      run(30);
     }
 
     void press(const Target &t, int ms)
@@ -1207,7 +1364,7 @@ namespace layout
       shown = buildScene(millis());
       probeTouch(areas);
     }
-    for (int sheet : {kOverlayLog, kOverlaySummary, kOverlayClock, kOverlayStats, kOverlayGame})
+    for (int sheet : {kOverlayLog, kOverlaySummary, kOverlayClock, kOverlayStats, kOverlayGame, kOverlayGrade, kOverlayHistory, kOverlayDetail})
     {
       overlay = sheet;
       // A finished round shows AGAIN too.
@@ -1322,11 +1479,14 @@ namespace layout
     putTexts(printedBy([](M5Canvas &canvas) { drawButtons(canvas, 0, kOverlayLog, BarButton::None); }));
 
     printf("},\n  \"log\": {\"tiles\": [");
+    bool firstTile = true;
     for (const LogTileFace &face : kLogTiles)
     {
-      printf("%s{\"label\": \"%s\", \"rect\": ", &face == kLogTiles ? "" : ", ", face.label);
+      if (face.tile == LogTile::History) { continue; }
+      printf("%s{\"label\": \"%s\", \"rect\": ", firstTile ? "" : ", ", face.label);
       putRect(logTileRect(face.tile));
       printf("}");
+      firstTile = false;
     }
     printf("], \"texts\": ");
     putTexts(printedBy([](M5Canvas &canvas) { drawLogMenu(canvas, 0, {kDailyCap, LogTile::None}); }));
@@ -1570,12 +1730,13 @@ namespace qa
   {
     Preferences prefs;
     prefs.begin("climb-buddy", true);
-    uint8_t blob[sizeof(Saved)] = {};
+    uint8_t blob[kStateBytes] = {};
     size_t blobLen = prefs.getBytes("state", blob, sizeof(blob));
     prefs.end();
     Pet loaded;
     World w;
-    loadPet(loaded, w);
+    History spare;
+    loadState(loaded, w, spare);
     const Progress &p = loaded.progress;
     const Session &s = loaded.session;
     const Growth &g = loaded.growth;
@@ -1818,6 +1979,22 @@ namespace qa
 }
 #endif
 
+namespace sim
+{
+  // attempt, send, and the bezel circles under them mean "log the climb".
+  // The grade sheet's own names do not, so a case can stop on the sheet.
+  bool completesLog(const char *name)
+  {
+    return strcmp(name, "attempt") == 0 || strcmp(name, "send") == 0 || strcmp(name, "bezel.left") == 0 || strcmp(name, "bezel.right") == 0;
+  }
+
+  void skipOpenGrade(Recorder &rec)
+  {
+    rec.run(80);
+    if (overlay == kOverlayGrade) { rec.press(target("log"), 80); }
+  }
+}
+
 int main(int argc, char **argv)
 {
   using sim::Scenario;
@@ -1974,10 +2151,18 @@ int main(int argc, char **argv)
     {
     case Op::Wait: rec.run(s.ms); break;
     case Op::Tap:
-    case Op::Hold: rec.press(sim::target(s.arg), s.ms); break;
+    case Op::Hold:
+      rec.press(sim::target(s.arg), s.ms);
+      // These names mean the log itself. Skip, unless the touch did not open
+      // the sheet (a wake press, a slide, a dimmed button).
+      if (sim::completesLog(s.arg)) { sim::skipOpenGrade(rec); }
+      break;
     case Op::Slide: rec.slide(sim::target(s.arg), sim::target(s.to), s.ms); break;
     case Op::Rest: rec.rest(sim::target(s.arg)); break;
-    case Op::Lift: rec.lift(sim::target(s.arg)); break;
+    case Op::Lift:
+      rec.lift(sim::target(s.arg));
+      if (sim::completesLog(s.arg)) { sim::skipOpenGrade(rec); }
+      break;
     case Op::Nudge: rec.nudge(sim::target(s.arg), s.n[0], s.n[1]); break;
     case Op::Label: rec.setLabel(s.arg); break;
     case Op::Shot: rec.shot(s.arg); break;
@@ -2008,6 +2193,31 @@ int main(int argc, char **argv)
 #else
     // The bench and the redraw check steer the PLAY game too.
     case Op::Tilt: M5.Imu.lean(s.n[0], s.n[1], s.n[2]); break;
+#ifdef SIM_LABELS
+    case Op::TapLabel:
+    {
+      bool found = false;
+      for (auto run = rec.seen.rbegin(); run != rec.seen.rend() && !found; ++run)
+      {
+        if (run->text != s.arg) { continue; }
+        int letters = (int)run->text.size();
+        int advance = letters > 0 ? (run->end - run->x) / letters : 8;
+        rec.press({s.arg, run->x + (int)(letters / 2.0 * advance), run->y + 4 * run->scale, sim::kUntimed}, s.ms);
+        found = true;
+      }
+      if (!found) { rec.run(s.ms); }
+      break;
+    }
+#endif
+    case Op::SetRtc:
+    {
+      time_t was = M5.Rtc.now();
+      m5::rtc_date_t date(s.n[0], s.n[1], s.n[2], -1);
+      m5::rtc_time_t time(s.n[3], s.n[4], 0);
+      M5.Rtc.setDateTime(&date, &time);
+      rec.sleptThrough((long long)(M5.Rtc.now() - was));
+      break;
+    }
     default: break;
 #endif
     }

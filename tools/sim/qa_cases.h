@@ -456,7 +456,7 @@ std::vector<Scenario> qaCases(void)
   const Seed dustyWithV2 = {0, 30, true, 0, 0, {2026, 12, 4, 15, 5}, v2Save(dustyV2, {20261203})};
   std::vector<Scenario> pets = {
     {"a-version-1-save-loads-into-the-climbers-pet-and-saves-as-version-2", kipWithV1, {
-      wait(500), expectText("HAPPY 70 DEC 4 3:05 PM Kip"), expectNvs("version", 2), expectNvs("happy", 70),
+      wait(500), expectText("HAPPY 70 DEC 4 3:05 PM Kip"), expectNvs("version", 3), expectNvs("happy", 70),
       expectNvs("gained", 9), expectNvs("prot", 1), expectNvs("dA", 1), expectNvs("dW", 1), expectNvs("dR", 1),
       expectNvs("sA", 1), expectNvs("sW", 1), expectNvs("sR", 1), expectNvs("born", 20261204),
       tap("attempt"), wait(300), expectText("HAPPY 72"), reboot(), wait(500), expectText("HAPPY 72 DEC 4 3:05 PM Kip"),
@@ -466,7 +466,7 @@ std::vector<Scenario> qaCases(void)
       wait(500), expectText("HAPPY 64 DEC 4 3:05 PM Dusty"),
     }, openClock, {
       tap("clock.day+"), wait(300), tap("clock.save"), wait(700), expectText("HAPPY 64 DEC 5 3:05 PM Dusty"),
-      reboot(), wait(500), expectText("HAPPY 64 DEC 5 3:05 PM Dusty"), expectNvs("version", 2),
+      reboot(), wait(500), expectText("HAPPY 64 DEC 5 3:05 PM Dusty"), expectNvs("version", 3),
       expectNvs("happy", 64), expectNvs("ymd", 20261205), expectNvs("gained", 4), expectNvs("prot", 1),
       expectNvs("dA", 2), expectNvs("sA", 2), expectNvs("born", 20261101), expectNvs("loggedDays", 12), expectNvs("stage", 2),
       expectNvs("streak", 3), expectNvs("bestStreak", 9), expectNvs("totalAttempts", 140), expectNvs("totalSends", 31),
@@ -1210,5 +1210,134 @@ std::vector<Scenario> qaCases(void)
   {
     cases.insert(cases.end(), more->begin(), more->end());
   }
+  const std::vector<Action> openGrades = {wait(200), tap("attempt.only"), wait(250)};
+  const Action gold = expectColorIn(119, 119, 16, 8, 255, 214, 120);
+  const Action v2NotGold = expectNoColorIn(251, 77, 16, 8, 255, 214, 120);
+  cases.push_back({"attempt-opens-the-grade-sheet", kip, join({openGrades, {
+    expectText("ATTEMPT"), expectText("BOULDER"), expectText("ROPE"), expectText("SKIP"), expectText("VB"), expectText("V10"),
+    expectNoText("V17"), expectNoText("+2"), expectText("HAPPY 50"), expectNvs("happy", 50), expectNvs("dA", 0),
+    expectDimmedText("ATTEMPT"), expectDimmedText("SEND"), v2NotGold,
+  }})});
+  cases.push_back({"skip-logs-the-attempt-without-a-grade", kip, join({openGrades, {
+    tapLabel("SKIP"), wait(300), expectText("+2"), expectText("HAPPY 52"), expectNvs("dA", 1), expectNoText("VB"),
+  }})});
+  cases.push_back({"picking-a-grade-logs-the-attempt", kip, join({openGrades, {
+    tapLabel("V4"), wait(300), expectText("+2"), expectText("HAPPY 52"), expectNvs("dA", 1),
+  }})});
+  cases.push_back({"the-last-boulder-grade-opens-in-gold", kip, join({openGrades, {
+    tapLabel("V8"), wait(400), tap("attempt.only"), wait(300),
+    expectText("V3"), expectText("V8"), expectText("V14"), expectNoText("VB"), expectNoText("V17"),
+    gold, expectNoColorIn(53, 77, 16, 8, 255, 214, 120),
+  }})});
+  cases.push_back({"rope-grades-run-through-5-15d", kip, join({openGrades, {
+    tapLabel("ROPE"), wait(250), expectText("5.0"), expectText("5.10b"), expectNoText("5.15d"),
+    tapLabel("5.9"), wait(300), expectText("+2"), expectNvs("dA", 1),
+  }})});
+  cases.push_back({"a-send-grade-adds-10", kip, {
+    wait(200), tap("send.only"), wait(250), tapLabel("V0"), wait(300),
+    expectText("+10"), expectText("HAPPY 60"), expectNvs("dS", 1), expectNvs("happy", 60),
+  }});
+  cases.push_back({"undo-removes-the-grade", kip, join({openGrades, {
+    tapLabel("V4"), wait(300), expectText("+2"), tap("undo"), wait(300), expectText("UNDONE"), expectText("HAPPY 50"),
+    tap("log"), wait(250), slide("log.pan-from", "log.pan-to"), wait(200), tap("log.history"), wait(300),
+    expectText("HISTORY"), expectNoText("NOW"), expectNoText("V4"),
+  }})});
+  cases.push_back({"history-shows-the-graded-send", kip, {
+    wait(200), tap("send.only"), wait(250), tapLabel("V8"), wait(400),
+    tap("log"), wait(250), slide("log.pan-from", "log.pan-to"), wait(200), tap("log.history"), wait(300),
+    expectText("NOW"), expectText("V8"), expectText("1 SND"), tapLabel("NOW"), wait(300),
+    expectText("SENDS"), expectText("V8"), expectText("BOULDER"),
+  }});
+  cases.push_back({"a-version-2-save-keeps-progress-and-starts-history-empty", dustyWithV2, {
+    wait(400), expectText("HAPPY 64"), tap("log"), wait(250),
+    slide("log.pan-from", "log.pan-to"), wait(200), tap("log.history"), wait(300),
+    expectText("HISTORY"), expectNoText("NOW"), expectText("HAPPY 64"),
+  }});
+  cases.push_back({"a-power-cut-keeps-the-grade-with-the-pet", kip, {
+    wait(200), tap("send.only"), wait(250), cutPowerBeforeNextWrite(), tapLabel("V2"), wait(300), reboot(), wait(400),
+    expectNvs("happy", 50), expectNvs("dS", 0), expectText("HAPPY 50"),
+  }});
+  cases.push_back({"dragging-the-grade-sheet-does-not-select", kip, join({openGrades, {
+    slide("log.pan-from", "log.pan-to"), wait(200),
+    expectText("ATTEMPT"), expectText("SKIP"), expectText("BOULDER"), expectNoText("+2"), expectNvs("dA", 0), expectNvs("happy", 50),
+  }})});
+  cases.push_back({"a-short-drag-still-presses-the-log-tile", kip, {
+    wait(200), tap("log"), wait(250), slide("log.short-from", "log.short-to"), wait(300),
+    expectText("BACK"), expectNoText("WARM-UP"), expectNoText("HISTORY"),
+  }});
+  cases.push_back({"dragging-the-log-sheet-stops-at-both-ends", kip, {
+    wait(200), tap("log"), wait(250), slide("log.pan-from", "log.pan-far"), wait(200),
+    expectText("HISTORY"), expectText("ENDURANCE"), expectNoText("WARM-UP"),
+    slide("log.pan-back-from", "log.pan-back-to"), wait(200),
+    expectText("WARM-UP"), expectText("PLAY"), expectNoText("HISTORY"),
+  }});
+  cases.push_back({"the-boulder-list-ends-at-v17", kip, join({openGrades, {
+    slide("log.pan-from", "log.pan-to"), slide("log.pan-from", "log.pan-to"), slide("log.pan-from", "log.pan-to"), wait(200),
+    expectText("V17"), expectText("V14"), expectText("SKIP"), expectNoText("VB"),
+    tapLabel("V17"), wait(300), tap("attempt.only"), wait(300),
+    expectText("V17"), expectNoText("VB"),
+  }})});
+  cases.push_back({"the-rope-list-ends-at-5-15d", kip, join({openGrades, {
+    tapLabel("ROPE"), wait(200),
+    slide("log.pan-from", "log.pan-to"), slide("log.pan-from", "log.pan-to"), slide("log.pan-from", "log.pan-to"),
+    slide("log.pan-from", "log.pan-to"), slide("log.pan-from", "log.pan-to"), slide("log.pan-from", "log.pan-to"),
+    slide("log.pan-from", "log.pan-to"), wait(200),
+    expectText("5.15d"), expectText("SKIP"), expectText("ROPE"), expectNoText("5.0"),
+    tapLabel("5.15d"), wait(300), tap("send.only"), wait(300),
+    expectText("SEND"), expectText("5.15d"), expectNoText("5.0"),
+  }})});
+  cases.push_back({"rope-stays-selected-the-next-time", kip, join({openGrades, {
+    tapLabel("ROPE"), wait(200), tapLabel("5.9"), wait(300), tap("attempt.only"), wait(300),
+    expectText("5.4"), expectText("5.9"), expectNoText("VB"), expectNoText("5.0"),
+  }})});
+  cases.push_back({"skip-does-not-become-the-last-grade", kip, join({openGrades, {
+    tapLabel("SKIP"), wait(300), tap("attempt.only"), wait(300),
+    expectText("VB"), expectText("V10"), expectNoText("V17"), v2NotGold,
+  }})});
+  cases.push_back({"a-warm-up-is-not-a-session", kip, {
+    wait(200), tap("log"), wait(200), tap("log.warmup"), wait(300),
+    tap("log"), wait(200), slide("log.pan-from", "log.pan-to"), wait(200), tap("log.history"), wait(300),
+    expectText("HISTORY"), expectNoText("NOW"),
+  }});
+  cases.push_back({"a-session-that-crosses-midnight-stays-one-session", kip, {
+    wait(200), tap("send.only"), wait(250), tapLabel("V4"), wait(400),
+    setRtc(2026, 12, 5, 9, 0), wait(800),
+    tap("log"), wait(200), tap("log.end"), wait(200), tap("summary.close"), wait(300),
+    tap("log"), wait(200), slide("log.pan-from", "log.pan-to"), wait(200), tap("log.history"), wait(300),
+    expectText("DEC 4+"), expectText("1 SND"), expectNoText("NOW"),
+    tapLabel("DEC 4+"), wait(300), expectText("DEC 4"), expectText("TO DEC 5"), expectText("V4"),
+  }});
+  std::vector<Action> fiveSessions;
+  for (int day = 4; day <= 8; ++day)
+  {
+    fiveSessions.push_back(setRtc(2026, 12, day, 10, 0));
+    fiveSessions.push_back(wait(500));
+    fiveSessions.push_back(tap("attempt.only"));
+    fiveSessions.push_back(wait(200));
+    fiveSessions.push_back(tapLabel("SKIP"));
+    fiveSessions.push_back(wait(250));
+    fiveSessions.push_back(tap("log"));
+    fiveSessions.push_back(wait(200));
+    fiveSessions.push_back(tap("log.end"));
+    fiveSessions.push_back(wait(200));
+    fiveSessions.push_back(tap("summary.close"));
+    fiveSessions.push_back(wait(250));
+  }
+  cases.push_back({"history-shows-four-of-the-sessions", kip, join({fiveSessions, {
+    tap("log"), wait(200), slide("log.pan-from", "log.pan-to"), wait(200), tap("log.history"), wait(300),
+    expectText("HISTORY"), expectText("4 OF 5"), expectText("DEC 8"), expectNoText("DEC 4"),
+  }})});
+  cases.push_back({"a-session-in-both-grades-shortens-the-counts", kip, {
+    wait(200), tap("send.only"), wait(250), tapLabel("V4"), wait(300),
+    tap("attempt.only"), wait(250), tapLabel("V2"), wait(300),
+    tap("send.only"), wait(250), tapLabel("ROPE"), wait(200), tapLabel("5.6"), wait(300),
+    tap("log"), wait(200), slide("log.pan-from", "log.pan-to"), wait(200), tap("log.history"), wait(300),
+    expectText("NOW"), expectText("1A"), expectText("2S"), expectText("V4 5.6"), expectNoText("1 ATT"),
+  }});
+  cases.push_back({"a-reboot-keeps-the-grade-with-the-pet", kip, {
+    wait(200), tap("send.only"), wait(250), tapLabel("V6"), wait(400), reboot(), wait(400),
+    tap("log"), wait(200), slide("log.pan-from", "log.pan-to"), wait(200), tap("log.history"), wait(300),
+    expectText("NOW"), expectText("V6"), expectText("1 SND"), expectNvs("happy", 60),
+  }});
   return cases;
 }

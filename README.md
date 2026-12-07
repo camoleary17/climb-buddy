@@ -23,6 +23,7 @@ All four climbers share one pet. Turn the board off and it still remembers who y
 
 - Four climbers, each with a painted place, a mood, and a send that climbs and cheers
 - One shared pet: happiness, energy, today's log, session counts, and a record saved on the board
+- A grade on every attempt and send, boulder VB through V17 or rope 5.0 through 5.15d, and a history of the last 30 sessions
 - Five stages, from Rookie to Legend, with head gear that shows up on a level-up
 - A five-second undo, an onboard clock, and a stats sheet for days together, climbs, sends, and streaks
 - Night from 9 pm to 7 am: the climber sleeps, and a night climb wears a headlamp
@@ -112,12 +113,13 @@ The first time the board turns on, it opens a cave. Tap a climber, read the shor
 
 Every button darkens under your finger and acts when you lift. Slide off before you lift to cancel. The three circles on the bezel under the screen are **ATTEMPT**, **LOG**, and **SEND**.
 
-- **ATTEMPT** logs an attempt. Happiness goes up by 2.
-- **SEND** logs a send. Happiness goes up by 10, and the climber climbs, cheers, and comes home.
-- **LOG** opens the log sheet. Warm-up is +3, training is +5, endurance is +5, and rest is +4. Any of those, rest included, protects the day from the daily drop. **SESSION** shows this session's counts. Tap the summary to close it and start those counts over. Under the tiles: **CLIMBER**, **CLOCK**, **STATS**, and **PLAY**.
+- **ATTEMPT** logs an attempt. A grade sheet opens first. Happiness goes up by 2 once you pick a grade or tap **SKIP**.
+- **SEND** logs a send. The same sheet opens, titled **SEND**. Happiness goes up by 10, and the climber climbs, cheers, and comes home.
+- That sheet has **BOULDER** (VB through V17) and **ROPE** (5.0 through 5.15d). Three rows show, and a drag scrolls the rest. **SKIP** logs the climb with no grade. The sheet remembers the last list you used and the last grade you picked on it.
+- **LOG** opens the log sheet. Warm-up is +3, training is +5, endurance is +5, and rest is +4. Any of those, rest included, protects the day from the daily drop. **SESSION** shows this session's counts. Tap the summary to close it and start those counts over. Under the tiles: **CLIMBER**, **CLOCK**, **STATS**, and **PLAY**. **HISTORY** is the wide tile under them. Drag the sheet to bring it up.
 - Tap the climber to pet them. They hop, two hearts float up, and the numbers stay where they are.
 - Hold the play screen for about half a second to open the cave again. **BACK** there keeps the current climber.
-- For 5 seconds after a log, **UNDO** sits at the top right. Tap it to take that log back.
+- For 5 seconds after a log, **UNDO** sits at the top right. Tap it to take that log back, grade included.
 
 Logging can add at most 40 happiness in a day, and the meter stops at 100. A day with nothing logged costs 10, at midnight if the board is on, or at the next boot if it is off. A new pet starts at 50. Those numbers live in `climb-buddy/rewards.h`.
 
@@ -129,12 +131,16 @@ From 9 pm to 7 am the place switches to its night picture, the climber sleeps at
 
 Growth is counted in logged days, rest included. A day with several logs still counts once. The pet starts as Rookie, then Scrambler at 3 logged days, Sender at 7, Crusher at 30, and Legend at 100. The log that reaches a new stage plays a short **LEVEL UP!**.
 
-The clock, the evening call's quiet hours, and what a power cut keeps are written out in the [device guide](docs/device-guide.md).
+**HISTORY** lists the last 30 sessions, newest first, four at a time. The one still open is **NOW**. A closed one shows its date, and a **+** when it ran past midnight. Each row has the attempts, the sends, and the hardest send. Tap a row for that session: boulder grades and rope grades, sends then attempts, and a count of climbs with no grade. An attempt or a send opens a session. Warm-up, training, endurance, and rest do not. The session stays open across midnight and closes when you tap the summary closed. Undo of the last climb takes that grade back out. If it was the only climb, the session goes too.
+
+The board saves the pet and the grade history together, so a power cut keeps both or keeps the previous save. A board that ran an older version of the sketch keeps its numbers and starts with an empty history.
+
+The clock, the evening call's quiet hours, and the full grade and history rules are in the [device guide](docs/device-guide.md).
 
 ## Project structure
 
 ```
-climb-buddy/            Arduino sketch: climb-buddy.ino and the game headers
+climb-buddy/            Arduino sketch: climb-buddy.ino, grades, and session history
 climb-buddy/generated/  sprites and scenes as RGB565 arrays for the display
 art/                    source pixel art: sprites, backgrounds, gear, and UI frames
 art/pipeline/           the scripts that paint the scenes

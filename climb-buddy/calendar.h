@@ -65,6 +65,32 @@ inline void unpackYmd(int ymd, int &y, int &m, int &d) {
   d = ymd % 100;
 }
 
+// Howard Hinnant's civil_from_days, the inverse of daysFromCivil.
+inline void civilFromDays(int z, int &y, int &m, int &d) {
+  z += 719468;
+  int era = (z >= 0 ? z : z - 146096) / 146097;
+  unsigned doe = (unsigned)(z - era * 146097);
+  unsigned yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+  y = (int)yoe + era * 400;
+  unsigned doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+  unsigned mp = (5 * doy + 2) / 153;
+  d = (int)(doy - (153 * mp + 2) / 5 + 1);
+  m = (int)(mp + (mp < 10 ? 3 : -9));
+  y += m <= 2;
+}
+
+inline int daysSince2020(int ymd) {
+  int y, m, d;
+  unpackYmd(ymd, y, m, d);
+  return daysFromCivil(y, m, d) - daysFromCivil(2020, 1, 1);
+}
+
+inline int ymdSince2020(int days) {
+  int y, m, d;
+  civilFromDays(daysFromCivil(2020, 1, 1) + days, y, m, d);
+  return packYmd(y, m, d);
+}
+
 inline int daysBetween(int fromYmd, int toYmd) {
   int y0, m0, d0, y1, m1, d1;
   unpackYmd(fromYmd, y0, m0, d0);

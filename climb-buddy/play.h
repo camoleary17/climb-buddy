@@ -23,6 +23,9 @@ const int kOverlaySummary = 2;
 const int kOverlayClock = 3;
 const int kOverlayStats = 4;
 const int kOverlayGame = 5;
+const int kOverlayGrade = 6;
+const int kOverlayHistory = 7;
+const int kOverlayDetail = 8;
 
 const int kPanelX = 16;
 const int kPanelY = 20;
@@ -797,11 +800,12 @@ void drawFill(M5Canvas &canvas, int theme, int x, int y, int w, int h, int frame
   canvas.drawFastVLine(x + frame, y + frame, h - frame * 2, shadow);
 }
 
-void drawRockButton(M5Canvas &canvas, int theme, int x, int y, int w, int h, const char *label, bool pressed) {
+void drawRockButton(M5Canvas &canvas, int theme, int x, int y, int w, int h, const char *label, bool pressed, uint16_t ink = 0) {
   drawFill(canvas, theme, x, y, w, h, kBtnSlice, pressed);
   drawFrame(canvas, theme, false, x, y, w, h);
   int nudge = pressed ? 1 : 0;
-  drawCenteredText(canvas, x + kBtnSlice, y + kBtnSlice + nudge, w - 2 * kBtnSlice, h - 2 * kBtnSlice, label, 1, pressed ? kName : kPaper);
+  uint16_t color = ink != 0 ? ink : (pressed ? kName : kPaper);
+  drawCenteredText(canvas, x + kBtnSlice, y + kBtnSlice + nudge, w - 2 * kBtnSlice, h - 2 * kBtnSlice, label, 1, color);
 }
 
 enum class BarButton { None, Attempt, Log, Send };
@@ -816,15 +820,18 @@ Rect buttonRect(BarButton button) {
   return {x, kButtonY + 4, w, 32};
 }
 
-// Under the log sheet only LOG (as CLOSE) works. Under the other sheets none do.
+// Under the log sheet only LOG (as CLOSE) works. Under the grade sheet only
+// the middle button (as SKIP) works. Under the other sheets none do.
 void drawButtons(M5Canvas &canvas, int theme, int overlay, BarButton pressed) {
   const BarButton buttons[] = {BarButton::Attempt, BarButton::Log, BarButton::Send};
-  const char *labels[] = {"ATTEMPT", overlay == kOverlayLog ? "CLOSE" : "LOG", "SEND"};
+  const char *mid = overlay == kOverlayGrade ? "SKIP" : overlay == kOverlayLog ? "CLOSE" : "LOG";
+  const char *labels[] = {"ATTEMPT", mid, "SEND"};
   canvas.fillRect(0, kButtonY, kScreenW, kScreenH - kButtonY, kInk);
   for (int i = 0; i < 3; i++) {
     Rect r = buttonRect(buttons[i]);
-    drawRockButton(canvas, theme, r.x, r.y, r.w, r.h, labels[i], pressed == buttons[i]);
-    bool works = overlay == kOverlayNone || (overlay == kOverlayLog && buttons[i] == BarButton::Log);
+    bool skip = overlay == kOverlayGrade && buttons[i] == BarButton::Log;
+    drawRockButton(canvas, theme, r.x, r.y, r.w, r.h, labels[i], pressed == buttons[i], skip ? kName : 0);
+    bool works = overlay == kOverlayNone || (overlay == kOverlayLog && buttons[i] == BarButton::Log) || skip;
     if (!works) {
       canvas.fillRectAlpha(r.x, r.y, r.w, r.h, 150, kInk);
     }
@@ -841,7 +848,7 @@ bool inRect(const Rect &r, int x, int y) {
 }
 
 // Session is the chip on the sheet's title line. The tool row starts at Climber.
-enum class LogTile { None, WarmUp, Training, Endurance, Rest, Session, Climber, Clock, Stats, Play };
+enum class LogTile { None, WarmUp, Training, Endurance, Rest, Session, Climber, Clock, Stats, Play, History };
 
 struct LogTileFace {
   LogTile tile;
@@ -859,7 +866,14 @@ const LogTileFace kLogTiles[] = {
   {LogTile::Clock, "CLOCK", 0},
   {LogTile::Stats, "STATS", 0},
   {LogTile::Play, "PLAY", 0},
+  {LogTile::History, "HISTORY", 0},
 };
+
+// The grid scrolls this far to bring HISTORY up inside the frame, with a 4px
+// gap under it. The header stays put.
+const int kLogWindowTop = kTileTop;
+const int kLogWindowH = 128;
+const int kLogScrollMax = 40;
 
 const char *logTileLabel(LogTile tile) {
   for (const LogTileFace &face : kLogTiles) {
@@ -902,7 +916,7 @@ Rect toolTileRect(LogTile tile) {
   int before = 0;
   int width = 0;
   for (const LogTileFace &face : kLogTiles) {
-    if (face.tile < LogTile::Climber) {
+    if (face.tile < LogTile::Climber || face.tile == LogTile::History) {
       continue;
     }
     if (face.tile == tile) {
@@ -922,9 +936,20 @@ Rect toolTileRect(LogTile tile) {
   return {x, kTileTop + 2 * (kWorkTileH + kTileGap), w, kToolTileH};
 }
 
-Rect logTileRect(LogTile tile) {
+Rect historyTileRect(int scroll) {
+  return {30, kTileTop + 128 - scroll, 260, 36};
+}
+
+Rect logWindowRect() {
+  return {kPanelX + kPanelSlice, kLogWindowTop, kPanelW - 2 * kPanelSlice, kLogWindowH};
+}
+
+Rect logTileRect(LogTile tile, int scroll = 0) {
   if (tile == LogTile::None) {
     return kNoRect;
+  }
+  if (tile == LogTile::History) {
+    return historyTileRect(scroll);
   }
   if (tile == LogTile::Session) {
     return sheetChipRect(logTileLabel(tile));
@@ -934,15 +959,26 @@ Rect logTileRect(LogTile tile) {
     int slot = (int)tile - (int)LogTile::WarmUp;
     int col = slot % 2;
     int row = slot / 2;
-    return {left + col * (kWorkTileW + kTileGap), kTileTop + row * (kWorkTileH + kTileGap), kWorkTileW, kWorkTileH};
+    return {left + col * (kWorkTileW + kTileGap), kTileTop + row * (kWorkTileH + kTileGap) - scroll, kWorkTileW, kWorkTileH};
   }
-  return toolTileRect(tile);
+  Rect tool = toolTileRect(tile);
+  tool.y -= scroll;
+  return tool;
 }
 
-LogTile logTileAt(int x, int y) {
+bool inLogWindow(const Rect &r) {
+  return !rectEmpty(clipRect(r, logWindowRect()));
+}
+
+LogTile logTileAt(int x, int y, int scroll) {
   for (const LogTileFace &face : kLogTiles) {
-    Rect r = logTileRect(face.tile);
-    if (inRect(face.tile == LogTile::Session ? chipTouchRect(r) : r, x, y)) {
+    Rect r = logTileRect(face.tile, scroll);
+    // Only the part inside the window can be pressed. SESSION stays in the header.
+    Rect hit = face.tile == LogTile::Session ? chipTouchRect(r) : clipRect(r, logWindowRect());
+    if (rectEmpty(hit)) {
+      continue;
+    }
+    if (inRect(hit, x, y)) {
       return face.tile;
     }
   }
@@ -962,6 +998,7 @@ void drawTile(M5Canvas &canvas, int theme, const Rect &r, const char *label, con
 struct LogSheet {
   int gained;
   LogTile down;
+  int scroll;
 };
 
 // The panel, and the title centered on the chip's line.
@@ -970,24 +1007,46 @@ void drawSheetTitle(M5Canvas &canvas, int theme, const char *title) {
   drawLeftText(canvas, kPanelX + kPanelSlice + 8, kPanelY + kPanelSlice, kSheetChipH, title, 2, kName);
 }
 
+void drawScrollBar(M5Canvas &canvas, int theme, int x, int y, int h, int scroll, int scrollMax, int view, int content) {
+  int thumb = content > 0 ? h * view / content : h;
+  if (thumb < 8) {
+    thumb = 8;
+  }
+  if (thumb > h) {
+    thumb = h;
+  }
+  int travel = h - thumb;
+  int thumbY = y + (scrollMax <= 0 ? 0 : travel * scroll / scrollMax);
+  canvas.fillRect(x, y, 3, h, scale565(themeFill(theme), 1, 2));
+  canvas.fillRect(x, thumbY, 3, thumb, kName);
+}
+
 void drawLogMenu(M5Canvas &canvas, int theme, const LogSheet &sheet) {
   drawSheetTitle(canvas, theme, "LOG");
   char line[16];
   snprintf(line, sizeof(line), "TODAY +%d/%d", sheet.gained, kDailyCap);
   Rect chip = logTileRect(LogTile::Session);
   drawRightText(canvas, chip.x - 8, chip.y, chip.h, line, 1, sheet.gained >= kDailyCap ? kName : kPaper);
+  drawRockButton(canvas, theme, chip.x, chip.y, chip.w, chip.h, "SESSION", sheet.down == LogTile::Session);
+  int32_t cx, cy, cw, ch;
+  canvas.getClipRect(&cx, &cy, &cw, &ch);
+  Rect window = logWindowRect();
+  canvas.setClipRect(window.x, window.y, window.w, window.h);
   for (const LogTileFace &face : kLogTiles) {
-    Rect r = logTileRect(face.tile);
-    if (rectEmpty(r)) {
+    Rect r = logTileRect(face.tile, sheet.scroll);
+    if (rectEmpty(r) || (face.tile != LogTile::Session && !inLogWindow(r))) {
       continue;
     }
     if (isWorkTile(face.tile)) {
       snprintf(line, sizeof(line), "+%d", face.points);
       drawTile(canvas, theme, r, face.label, line, sheet.down == face.tile);
-    } else {
+    } else if (face.tile != LogTile::Session) {
       drawRockButton(canvas, theme, r.x, r.y, r.w, r.h, face.label, sheet.down == face.tile);
     }
   }
+  // 168px of rows, 128px window, same bar as the grade list.
+  drawScrollBar(canvas, theme, 291, 66, 120, sheet.scroll, kLogScrollMax, kLogWindowH, 168);
+  canvas.setClipRect(cx, cy, cw, ch);
 }
 
 #include "gear.h"
@@ -999,6 +1058,11 @@ struct StatsSheet {
 };
 
 #include "game_sheet.h"
+
+void drawBackChip(M5Canvas &canvas, int theme, bool pressed);
+
+#include "grade_sheet.h"
+#include "history_sheet.h"
 
 void drawBackChip(M5Canvas &canvas, int theme, bool pressed) {
   Rect r = backChipRect();
@@ -1277,6 +1341,9 @@ struct Overlay {
   ClockSheet clock;
   StatsSheet stats;
   GameSheet game;
+  GradeSheet grade;
+  HistorySheet history;
+  DetailSheet detail;
 };
 
 enum class CaveButton { None, DustyPlate, KipPlate, CraggyPlate, MomoPlate, GridBack, NoteBack, NoteConfirm };
@@ -1291,7 +1358,7 @@ int plateClimber(CaveButton plate) {
 
 // Back is BACK on the STATS or PLAY sheet. Again is AGAIN on the PLAY sheet
 // once a round is over.
-enum class HeldPart { None, Bar, Log, Summary, Clock, Cave, Pet, Undo, Back, Again };
+enum class HeldPart { None, Bar, Log, Summary, Clock, Cave, Pet, Undo, Back, Again, Grade, GradeMode, HistoryRow, DetailBack };
 
 struct Held {
   HeldPart part;
@@ -1299,6 +1366,7 @@ struct Held {
   LogTile tile;
   ClockControl clock;
   CaveButton cave;
+  int index;
   bool repeating;
 };
 
@@ -1327,6 +1395,9 @@ bool sameHeld(const Held &a, const Held &b) {
   }
   if (a.part == HeldPart::Log) {
     return a.tile == b.tile;
+  }
+  if (a.part == HeldPart::Grade || a.part == HeldPart::GradeMode || a.part == HeldPart::HistoryRow) {
+    return a.index == b.index;
   }
   if (a.part == HeldPart::Clock) {
     return a.clock == b.clock;
@@ -1998,6 +2069,12 @@ void drawPlay(M5Canvas &canvas, const PlayScene &scene) {
   const Overlay &panel = scene.overlay;
   if (panel.kind == kOverlayLog) {
     drawLogMenu(canvas, scene.who, panel.log);
+  } else if (panel.kind == kOverlayGrade) {
+    drawGrade(canvas, scene.who, panel.grade);
+  } else if (panel.kind == kOverlayHistory) {
+    drawHistory(canvas, scene.who, panel.history);
+  } else if (panel.kind == kOverlayDetail) {
+    drawDetail(canvas, scene.who, panel.detail);
   } else if (panel.kind == kOverlaySummary) {
     drawSummary(canvas, scene.who, panel.summary);
   } else if (panel.kind == kOverlayClock) {
@@ -2095,13 +2172,13 @@ bool sameStatus(const StatusBar &a, const StatusBar &b) {
 }
 
 void addLogDamage(Damage &damage, const LogSheet &was, const LogSheet &now) {
-  if (was.gained != now.gained) {
+  if (was.gained != now.gained || was.scroll != now.scroll) {
     addDamage(damage, kPanelRect);
     return;
   }
   if (was.down != now.down) {
-    addDamage(damage, logTileRect(was.down));
-    addDamage(damage, logTileRect(now.down));
+    addDamage(damage, logTileRect(was.down, now.scroll));
+    addDamage(damage, logTileRect(now.down, now.scroll));
   }
 }
 
@@ -2180,6 +2257,18 @@ void addPanelDamage(Damage &damage, const Overlay &was, const Overlay &now) {
     addStatsDamage(damage, was.stats, now.stats);
   } else if (now.kind == kOverlayGame) {
     addGameDamage(damage, was.game, now.game);
+  } else if (now.kind == kOverlayGrade) {
+    if (!sameGradeSheet(was.grade, now.grade)) {
+      addDamage(damage, kPanelRect);
+    }
+  } else if (now.kind == kOverlayHistory) {
+    if (memcmp(&was.history, &now.history, sizeof(was.history)) != 0) {
+      addDamage(damage, kPanelRect);
+    }
+  } else if (now.kind == kOverlayDetail) {
+    if (memcmp(&was.detail, &now.detail, sizeof(was.detail)) != 0) {
+      addDamage(damage, kPanelRect);
+    }
   }
 }
 
