@@ -201,7 +201,7 @@ namespace fuzz
     return packYmd(v.tm_year + 1900, v.tm_mon + 1, v.tm_mday);
   }
 
-  // The logged days each life stage needs, as the README gives them.
+  // The logged days each life stage needs, as the device guide gives them.
   const int kStageDays[] = {0, 3, 7, 30, 100};
 
   int stageAt(int loggedDays)

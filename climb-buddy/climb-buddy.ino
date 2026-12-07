@@ -12,7 +12,7 @@
   Point values live in rewards.h. Where they stand is in layout.h.
 */
 
-// Uncomment for a serial trace at 115200 baud. The README says how to read it.
+// Uncomment for a serial trace at 115200 baud. docs/device-guide.md says how to read it.
 // #define CLIMB_BUDDY_TRACE 1
 
 #include <M5Unified.h>

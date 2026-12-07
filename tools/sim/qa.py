@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check every behavior the README's "How to use this version" section documents.
+"""Check every behavior the device guide's "How to use this version" section documents.
 
   python3 tools/sim/qa.py                     build the QA sim and run every case
   python3 tools/sim/qa.py attempt-adds-2 ...  run only these cases
