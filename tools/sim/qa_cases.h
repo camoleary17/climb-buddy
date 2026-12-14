@@ -131,16 +131,75 @@ std::vector<Scenario> qaCases(void)
       tap("log.done"), wait(300), expectText("ATTEMPT LOG SEND"),
     }})},
     {"session-shows-counts-and-todays-gain", kip, join({sessionLogs, openSummary, {
-      expectText("Session"), expectText("Attempts 2"), expectText("Sends 1"), expectText("Warm-ups 1"), expectText("Training 0"),
+      expectText("Session"), expectText("BACK"), expectText("END SESSION"), expectNoText("CONFIRM"), expectNoText("Tap to close"),
+      expectText("Attempts 2"), expectText("Sends 1"), expectText("Warm-ups 1"), expectText("Training 0"),
       expectText("Endurance 0"), expectText("Rest 1"), expectText("Today +21"), expectText("DEC 4 2026  3:05 PM"),
+      expectDimmedText("ATTEMPT"), expectDimmedText("LOG"), expectDimmedText("SEND"),
+    }})},
+    {"looking-at-the-session-keeps-the-counts", kip, join({sessionLogs, openSummary, {
+      tapLabel("Attempts"), wait(200), tapLabel("Sends"), wait(200), tapLabel("DEC 4 2026  3:05 PM"), wait(200),
+      tap("log.gap"), wait(200), tap("attempt"), wait(200), tap("send"), wait(200), tap("log"), wait(200),
+      expectText("Session"), expectText("END SESSION"), expectNoText("CONFIRM"),
+      expectText("Attempts 2"), expectText("Sends 1"), expectText("Today +21"),
+      expectNvs("sA", 2), expectNvs("sS", 1), expectNvs("dA", 2), expectNvs("happy", 71), expectText("HAPPY 71"),
+    }})},
+    {"back-after-logging-keeps-attempts-and-sends", kip, join({{
+      wait(500), tap("attempt"), wait(300), tap("send"), wait(300),
+    }, openSummary, {
+      expectText("Attempts 1"), expectText("Sends 1"), expectText("END SESSION"),
+      tap("sheet.back"), wait(300),
+      expectNoText("Session"), expectText("TODAY +12/40"),
+      slide("log.pan-from", "log.pan-to"), wait(200), tap("log.history"), wait(300),
+      expectText("NOW"), expectText("1 ATT"), expectText("1 SND"),
+      tap("sheet.back"), wait(300), tap("log.end"), wait(300),
+      expectText("Attempts 1"), expectText("Sends 1"), expectText("END SESSION"), expectNoText("CONFIRM"),
+      expectNvs("sA", 1), expectNvs("sS", 1), expectNvs("dA", 1), expectNvs("dS", 1), expectNvs("happy", 62), expectText("HAPPY 62"),
+    }})},
+    {"back-while-confirming-keeps-the-session", kip, join({{
+      wait(500), tap("attempt"), wait(300), tap("send"), wait(300),
+    }, openSummary, {
+      tap("summary.end"), wait(300),
+      expectText("CONFIRM"), expectText("End this session?"), expectText("Attempts 1"), expectText("Sends 1"),
+      expectNvs("sA", 1), expectNvs("happy", 62),
+      tap("sheet.back"), wait(300),
+      expectNoText("CONFIRM"), expectNoText("Session"),
+      tap("log.end"), wait(300),
+      expectText("END SESSION"), expectNoText("CONFIRM"), expectText("Attempts 1"), expectText("Sends 1"),
+      expectNvs("sA", 1), expectNvs("sS", 1), expectNvs("happy", 62), expectText("HAPPY 62"),
     }})},
     {"closing-the-summary-resets-the-session-and-keeps-the-day", kip, join({sessionLogs, openSummary, {
-      tap("summary.close"), wait(300), expectNoText("Session"),
+      expectText("END SESSION"), expectText("Attempts 2"), expectText("Sends 1"), expectNvs("sA", 2), expectNvs("happy", 71),
+      tap("summary.end"), wait(300),
+      expectText("CONFIRM"), expectText("End this session?"), expectText("Attempts 2"), expectText("Sends 1"),
+      expectNvs("sA", 2), expectNvs("dA", 2), expectNvs("happy", 71),
+      tap("summary.end"), wait(300),
+      expectNoText("Session"), expectNoText("CONFIRM"), expectText("LOG"),
+      tap("log.end"), wait(300),
+      expectText("Attempts 0"), expectText("Sends 0"), expectText("Warm-ups 0"), expectText("Rest 0"),
+      expectText("Today +21"), expectText("END SESSION"),
+      expectDimmedText("ATTEMPT"), expectDimmedText("LOG"), expectDimmedText("SEND"),
+      expectNvs("sA", 0), expectNvs("sS", 0), expectNvs("sW", 0), expectNvs("sR", 0),
+      expectNvs("dA", 2), expectNvs("dS", 1), expectNvs("dW", 1), expectNvs("dR", 1), expectNvs("gained", 21), expectNvs("happy", 71),
+      tap("sheet.back"), wait(300),
+      expectText("TODAY +21/40"), expectText("HAPPY 71"),
+    }})},
+    {"a-power-cut-on-the-open-session-keeps-it", kip, join({{
+      wait(500), tap("attempt"), wait(300), tap("send"), wait(300),
     }, openSummary, {
-      expectText("Attempts 0"), expectText("Sends 0"), expectText("Warm-ups 0"), expectText("Rest 0"), expectText("Today +21"), expectDimmedText("ATTEMPT LOG SEND"),
-      tap("summary.close"), wait(300),
-    }, openLog, {
-      expectText("TODAY +21/40"), expectNvs("dA", 2), expectNvs("dS", 1), expectNvs("dW", 1), expectNvs("dR", 1), expectNvs("gained", 21),
+      expectText("Attempts 1"), expectText("Sends 1"), expectText("END SESSION"),
+      reboot(), wait(400),
+    }, openSummary, {
+      expectText("Attempts 1"), expectText("Sends 1"), expectText("END SESSION"), expectNoText("CONFIRM"),
+      expectNvs("sA", 1), expectNvs("sS", 1), expectNvs("dA", 1), expectNvs("happy", 62), expectText("HAPPY 62"),
+    }})},
+    {"a-power-cut-while-confirming-keeps-the-session", kip, join({{
+      wait(500), tap("attempt"), wait(300), tap("send"), wait(300),
+    }, openSummary, {
+      tap("summary.end"), wait(300), expectText("CONFIRM"), expectText("End this session?"),
+      reboot(), wait(400),
+    }, openSummary, {
+      expectText("END SESSION"), expectNoText("CONFIRM"), expectText("Attempts 1"), expectText("Sends 1"),
+      expectNvs("sA", 1), expectNvs("sS", 1), expectNvs("happy", 62), expectText("HAPPY 62"),
     }})},
     {"climber-tile-opens-the-cave", kip, join({{wait(500)}, openLog, {
       tap("log.change"), wait(500), expectText("CHOOSE CLIMBER"), expectText("BACK"),
@@ -216,7 +275,7 @@ std::vector<Scenario> qaCases(void)
       tap("log.done"), wait(300),
     }, undoDoesNothing})},
     {"opening-the-summary-ends-undo", kip, join({{wait(500), tap("send"), wait(300)}, openSummary, {
-      tap("summary.close"), wait(300),
+      tap("sheet.back"), wait(300), tap("log.done"), wait(300),
     }, undoDoesNothing})},
     {"opening-the-clock-ends-undo", kip, join({{wait(500), tap("send"), wait(300)}, openClock, {
       tap("clock.cancel"), wait(300),
@@ -1319,8 +1378,8 @@ std::vector<Scenario> qaCases(void)
   cases.push_back({"a-session-that-crosses-midnight-stays-one-session", kip, {
     wait(200), tap("send.only"), wait(250), tapLabel("V4"), wait(400),
     setRtc(2026, 12, 5, 9, 0), wait(800),
-    tap("log"), wait(200), tap("log.end"), wait(200), tap("summary.close"), wait(300),
-    tap("log"), wait(200), slide("log.pan-from", "log.pan-to"), wait(200), tap("log.history"), wait(300),
+    tap("log"), wait(200), tap("log.end"), wait(200), tap("summary.end"), wait(200), tap("summary.end"), wait(300),
+    slide("log.pan-from", "log.pan-to"), wait(200), tap("log.history"), wait(300),
     expectText("DEC 4+"), expectText("1 SND"), expectNoText("NOW"),
     tapLabel("DEC 4+"), wait(300), expectText("DEC 4"), expectText("TO DEC 5"), expectText("V4"),
   }});
@@ -1337,7 +1396,11 @@ std::vector<Scenario> qaCases(void)
     fiveSessions.push_back(wait(200));
     fiveSessions.push_back(tap("log.end"));
     fiveSessions.push_back(wait(200));
-    fiveSessions.push_back(tap("summary.close"));
+    fiveSessions.push_back(tap("summary.end"));
+    fiveSessions.push_back(wait(200));
+    fiveSessions.push_back(tap("summary.end"));
+    fiveSessions.push_back(wait(200));
+    fiveSessions.push_back(tap("log.done"));
     fiveSessions.push_back(wait(250));
   }
   cases.push_back({"history-shows-four-of-the-sessions", kip, join({fiveSessions, {

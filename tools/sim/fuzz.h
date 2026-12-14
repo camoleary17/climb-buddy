@@ -972,7 +972,7 @@ namespace fuzz
     case HeldPart::Pet: return play && overlay == kOverlayNone;
     case HeldPart::Undo: return play && overlay == kOverlayNone && undoOpen(paintedAt());
     case HeldPart::Back:
-      return play && (overlay == kOverlayStats || overlay == kOverlayGame || overlay == kOverlayHistory || overlay == kOverlayDetail);
+      return play && (overlay == kOverlayStats || overlay == kOverlayGame || overlay == kOverlayHistory || overlay == kOverlayDetail || overlay == kOverlaySummary);
     case HeldPart::Grade:
       return play && overlay == kOverlayGrade && (h.index == kGradeSkip || (h.index >= 0 && h.index < gradeCount(gradeRope != 0)));
     case HeldPart::GradeMode: return play && overlay == kOverlayGrade && (h.index == 0 || h.index == 1);
