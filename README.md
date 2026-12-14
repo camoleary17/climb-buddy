@@ -116,7 +116,7 @@ Every button darkens under your finger and acts when you lift. Slide off before 
 - **ATTEMPT** logs an attempt. A grade sheet opens first. Happiness goes up by 2 once you pick a grade or tap **SKIP**.
 - **SEND** logs a send. The same sheet opens, titled **SEND**. Happiness goes up by 10, and the climber climbs, cheers, and comes home.
 - That sheet has **BOULDER** (VB through V17) and **ROPE** (5.0 through 5.15d). Three rows show, and a drag scrolls the rest. **SKIP** logs the climb with no grade. The sheet remembers the last list you used and the last grade you picked on it.
-- **LOG** opens the log sheet. Warm-up is +3, training is +5, endurance is +5, and rest is +4. Any of those, rest included, protects the day from the daily drop. **SESSION** shows this session's counts. Tap the summary to close it and start those counts over. Under the tiles: **CLIMBER**, **CLOCK**, **STATS**, and **PLAY**. **HISTORY** is the wide tile under them. Drag the sheet to bring it up.
+- **LOG** opens the log sheet. Warm-up is +3, training is +5, endurance is +5, and rest is +4. Any of those, rest included, protects the day from the daily drop. **SESSION** shows this session's counts. Tap **END SESSION**, then **CONFIRM**, to start those counts over. **BACK** leaves the counts as they are. Under the tiles: **CLIMBER**, **CLOCK**, **STATS**, and **PLAY**. **HISTORY** is the wide tile under them. Drag the sheet to bring it up.
 - Tap the climber to pet them. They hop, two hearts float up, and the numbers stay where they are.
 - Hold the play screen for about half a second to open the cave again. **BACK** there keeps the current climber.
 - For 5 seconds after a log, **UNDO** sits at the top right. Tap it to take that log back, grade included.
@@ -131,7 +131,7 @@ From 9 pm to 7 am the place switches to its night picture, the climber sleeps at
 
 Growth is counted in logged days, rest included. A day with several logs still counts once. The pet starts as Rookie, then Scrambler at 3 logged days, Sender at 7, Crusher at 30, and Legend at 100. The log that reaches a new stage plays a short **LEVEL UP!**.
 
-**HISTORY** lists the last 30 sessions, newest first, four at a time. The one still open is **NOW**. A closed one shows its date, and a **+** when it ran past midnight. Each row has the attempts, the sends, and the hardest send. Tap a row for that session: boulder grades and rope grades, sends then attempts, and a count of climbs with no grade. An attempt or a send opens a session. Warm-up, training, endurance, and rest do not. The session stays open across midnight and closes when you tap the summary closed. Undo of the last climb takes that grade back out. If it was the only climb, the session goes too.
+**HISTORY** lists the last 30 sessions, newest first, four at a time. The one still open is **NOW**. A closed one shows its date, and a **+** when it ran past midnight. Each row has the attempts, the sends, and the hardest send. Tap a row for that session: boulder grades and rope grades, sends then attempts, and a count of climbs with no grade. An attempt or a send opens a session. Warm-up, training, endurance, and rest do not. The session stays open across midnight and closes when you confirm **END SESSION**. Undo of the last climb takes that grade back out. If it was the only climb, the session goes too.
 
 The board saves the pet and the grade history together, so a power cut keeps both or keeps the previous save. A board that ran an older version of the sketch keeps its numbers and starts with an empty history.
 

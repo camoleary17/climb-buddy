@@ -6,6 +6,8 @@
   Tap the climber to pet it.
   Tap Log for warm-up, training, endurance, rest, the session, climber, clock,
   stats, play, and history.
+  The session sheet shows the counts. END SESSION asks before they start over.
+  BACK leaves them.
   Tap UNDO, top right, within 5 seconds to take back the last log.
   Hold for half a second to choose a different climber.
 
@@ -29,6 +31,8 @@ int pickIndex = 0;
 Screen screen = Screen::Play;
 bool selectCanReturn = false;
 int overlay = kOverlayNone;
+// Armed only while the session sheet is up. A power cut drops it.
+bool summaryConfirm = false;
 Held held = {};
 int logScroll = 0;
 int gradeScroll = 0;
@@ -208,6 +212,14 @@ void remember() {
   savePet(pet, world);
 }
 
+void endSession() {
+  historyClose(history);
+  pet.session = {};
+  remember();
+  summaryConfirm = false;
+  overlay = kOverlayLog;
+}
+
 Pop popOver(const Actor &actor, int kind, int points, int scale) {
   Pop pop = {kind, points, scale, actor.x + kSpriteW / 2, actor.y + kSpriteH - kCharacters[characterIndex].heartLift - kGlyphPx * scale - 4};
   Rect r = popRect(pop);
@@ -356,6 +368,7 @@ void logTile(LogTile tile) {
   } else if (tile == LogTile::Rest) {
     logAct(LogKind::Rest, kActRest, 1);
   } else if (tile == LogTile::Session) {
+    summaryConfirm = false;
     overlay = kOverlaySummary;
     return;
   } else if (tile == LogTile::Climber) {
@@ -564,7 +577,11 @@ Held heldAt(int x, int y) {
     h.part = HeldPart::Cave;
     h.cave = selectCanReturn && selectBackAt(x, y) ? CaveButton::GridBack : plateAt(x, y);
   } else if (overlay == kOverlaySummary) {
-    h.part = HeldPart::Summary;
+    if (inRect(chipTouchRect(backChipRect()), x, y)) {
+      h.part = HeldPart::Back;
+    } else if (inRect(summaryEndHit(), x, y)) {
+      h.part = HeldPart::Summary;
+    }
   } else if (overlay == kOverlayClock) {
     h.part = HeldPart::Clock;
     h.clock = clockControlAt(x, y);
@@ -654,15 +671,17 @@ void release(const Held &h) {
   } else if (h.part == HeldPart::Pet) {
     petClimber();
   } else if (h.part == HeldPart::Summary) {
-    historyClose(history);
-    pet.session = {};
-    remember();
-    overlay = kOverlayNone;
+    if (summaryConfirm) {
+      endSession();
+    } else {
+      summaryConfirm = true;
+    }
   } else if (h.part == HeldPart::Clock) {
     applyClock(h.clock);
   } else if (h.part == HeldPart::Log) {
     logTile(h.tile);
   } else if (h.part == HeldPart::Back) {
+    summaryConfirm = false;
     overlay = overlay == kOverlayDetail ? kOverlayHistory : kOverlayLog;
   } else if (h.part == HeldPart::Again) {
     startGame(game, millis());
@@ -786,7 +805,7 @@ Scene buildScene(uint32_t now) {
     play.overlay.detail.scroll = detailScroll;
     fillDetail(play.overlay.detail, history, detailSession);
   } else if (overlay == kOverlaySummary) {
-    play.overlay.summary = {currentSummary(), pet.progress.gained, when, held.part == HeldPart::Summary};
+    play.overlay.summary = {currentSummary(), pet.progress.gained, when, held.part == HeldPart::Summary, summaryConfirm, held.part == HeldPart::Back};
   } else if (overlay == kOverlayClock) {
     play.overlay.clock = {when, held.part == HeldPart::Clock ? held.clock : ClockControl::None, needClock};
   } else if (overlay == kOverlayStats) {

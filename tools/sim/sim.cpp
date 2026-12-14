@@ -234,7 +234,7 @@ namespace sim
     centerOf("sheet.back", backChipRect()),
     centerOf("sheet.again", againChipRect()),
     {"log.done", 160, 220, {110, 204, 100, 32}},
-    {"summary.close", 160, 120, {16, 20, 288, 180}},
+    centerOf("summary.end", summaryEndHit()),
     {"select.dusty", 40, 150, {0, 100, 80, 115}},
     {"select.kip", 120, 150, {80, 100, 80, 115}},
     {"select.craggy", 200, 150, {160, 100, 80, 115}},
@@ -442,7 +442,9 @@ namespace sim
         tap("log.rest"), label("rest"), wait(2000),
         tap("log"), label("log"), wait(500),
         tap("log.end"), label("summary"), wait(1500), shot("summary"),
-        tap("summary.close"), label("idle-happy"), wait(1000),
+        tap("summary.end"), wait(400),
+        tap("summary.end"), wait(300),
+        tap("log.done"), label("idle-happy"), wait(1000),
         hold("scene-right", 700), label("select"), wait(1500),
         tap("select.back"), label("idle-happy"), wait(1500),
       }});
@@ -466,8 +468,11 @@ namespace sim
         label("happy"), wait(4000), shot("happy"),
         tap("log"), label("log"), wait(600), shot("log"),
         tap("log.end"), label("summary"), wait(600), shot("summary"),
-        tap("summary.close"), label("idle"), wait(400),
-        tap("log"), wait(400), tap("log.clock"), label("clock"), wait(600), shot("clock"),
+        hold("sheet.back", 180), label("log"), wait(200),
+        tap("log.end"), wait(200),
+        tap("summary.end"), wait(200),
+        tap("summary.end"), wait(200),
+        tap("log.clock"), label("clock"), wait(600), shot("clock"),
         tap("clock.cancel"), label("idle"), wait(400),
         hold("scene-right", 700), label("select"), wait(1200), shot("select"),
         tap(kSelectTargets[c]), label("select-info"), wait(1200), shot("select-info"),
@@ -613,7 +618,11 @@ namespace sim
       onto(dest, wait(180));
       onto(dest, tap("log.end"));
       onto(dest, wait(180));
-      onto(dest, tap("summary.close"));
+      onto(dest, tap("summary.end"));
+      onto(dest, wait(180));
+      onto(dest, tap("summary.end"));
+      onto(dest, wait(180));
+      onto(dest, tap("log.done"));
       onto(dest, wait(220));
     };
     onto(gradeSteps, tap("log"));
@@ -1514,8 +1523,10 @@ namespace layout
     putRect(summaryDateRect());
     printf(", \"foot\": ");
     putRect(summaryFootRect());
+    printf(", \"back\": ");
+    putRect(backChipRect());
     printf(", \"texts\": ");
-    putTexts(printedBy([&](M5Canvas &canvas) { drawSummary(canvas, 0, {counts, kDailyCap, widest, false}); }));
+    putTexts(printedBy([&](M5Canvas &canvas) { drawSummary(canvas, 0, {counts, kDailyCap, widest, false, false, false}); }));
 
     printf("},\n  \"clock\": {\"fields\": [");
     for (const ClockStepper &stepper : kClockSteppers)
