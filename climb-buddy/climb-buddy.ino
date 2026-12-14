@@ -8,7 +8,7 @@
   stats, play, and history.
   The session sheet shows the counts. END SESSION asks before they start over.
   BACK leaves them.
-  Tap UNDO, top right, within 5 seconds to take back the last log.
+  Tap UNDO, top right, within 15 seconds to take back the last log.
   Hold for half a second to choose a different climber.
 
   Point values live in rewards.h. Where they stand is in layout.h.
@@ -84,7 +84,7 @@ const int kPopRise = 28;
 Pop popStart = {};
 uint32_t popAt = 0;
 
-const uint32_t kUndoMs = 5000;
+const uint32_t kUndoMs = 15000;
 Pet undoTo = {};
 bool undoSaved = false;
 uint32_t undoSince = 0;

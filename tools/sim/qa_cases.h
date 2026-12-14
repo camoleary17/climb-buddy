@@ -264,8 +264,8 @@ std::vector<Scenario> qaCases(void)
     }, openLog, {
       expectText("TODAY +0/40"), tap("log.end"), wait(300), expectText("Sends 0"),
     }})},
-    {"undo-is-gone-after-5-seconds", kip, join({{
-      wait(500), tap("send"), wait(4700), expectText("UNDO"), wait(500),
+    {"undo-is-gone-after-15-seconds", kip, join({{
+      wait(500), tap("send"), wait(14700), expectText("UNDO"), wait(500),
     }, undoDoesNothing})},
     {"only-the-last-log-can-be-undone", kip, {
       wait(500), tap("attempt"), wait(300), tap("send"), wait(300), tap("undo"), wait(300), expectText("HAPPY 52"), expectNoText("UNDO"),
@@ -445,7 +445,7 @@ std::vector<Scenario> qaCases(void)
       expectText("UNDONE"), expectText("HAPPY 50"), expectNvs("happy", 50),
     }},
     {"undo-leaves-on-time-across-the-millis-wrap", kipBeforeWrap, {
-      wait(7000), tap("send"), wait(4700), expectText("UNDO"), wait(500), expectNoText("UNDO"),
+      wait(7000), tap("send"), wait(14700), expectText("UNDO"), wait(500), expectNoText("UNDO"),
     }},
     {"paints-keep-working-across-the-millis-wrap", kipBeforeWrap, {
       wait(9000), tap("log"), wait(300), expectText("CLOSE"), wait(1000), tap("log.done"), wait(300), expectText("ATTEMPT LOG SEND"),
