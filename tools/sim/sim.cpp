@@ -410,10 +410,10 @@ namespace sim
 
   std::vector<uint8_t> v2Save(const Pet &p, const World &w)
   {
-    Saved blob;
+    SavedV3 blob;
     memset(&blob, 0, sizeof(blob));
     blob.version = 2;
-    storePet(blob.pet, p);
+    storePetV3(blob.pet, p);
     blob.world.lastCallYmd = w.lastCallYmd;
     return bytesOf(&blob, sizeof(blob));
   }
@@ -1773,6 +1773,7 @@ namespace qa
       {"born", g.bornYmd}, {"loggedDays", g.loggedDays}, {"stage", g.stage},
       {"streak", t.streak}, {"bestStreak", t.bestStreak}, {"totalAttempts", t.totalAttempts}, {"totalSends", t.totalSends},
       {"totalLogs", t.totalLogs}, {"weekStart", t.weekStartYmd}, {"weekGain", t.weekGain}, {"bestWeek", t.bestWeek},
+      {"weekRests", t.weekRests},
       {"energy", loaded.energy.level}, {"lastCall", w.lastCallYmd}, {"version", blobLen ? blob[0] : 0},
     };
   }

@@ -3,8 +3,11 @@
 // Streaks, totals, and the week. The streak counts logged days in a row: a
 // day's first log extends it, and a day that ends without a log ends it, so a
 // streak still waits on today until today is over. Weeks start on Monday, and
-// setting the clock moves this week with today. pet.h includes this after the
-// structs it uses.
+// setting the clock moves this week with today. A different Monday clears the
+// week's protected-rest count. pet.h includes this after the structs it uses.
+
+// Rest days that protect the pet in one Monday week.
+const int kWeekRestDays = 2;
 
 #include "calendar.h"
 
@@ -51,9 +54,14 @@ inline void statsOnRoll(Stats &s, const Progress &ended, int today) {
   }
   if (mondayOf(today) != s.weekStartYmd) {
     s.weekGain = 0;
+    s.weekRests = 0;
   }
 }
 
 inline void statsOnRelabel(Stats &s, int ymd) {
-  s.weekStartYmd = mondayOf(ymd);
+  int monday = mondayOf(ymd);
+  if (monday != s.weekStartYmd) {
+    s.weekRests = 0;
+  }
+  s.weekStartYmd = monday;
 }

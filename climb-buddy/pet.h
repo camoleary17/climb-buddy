@@ -47,6 +47,8 @@ struct Stats {
   int weekStartYmd;
   int weekGain;
   int bestWeek;
+  // Protected rest days used in the Monday week weekStartYmd names.
+  int weekRests;
 };
 
 struct Pet {
@@ -122,7 +124,12 @@ inline void countLog(Pet &p, LogKind kind) {
 }
 
 // A log earns what fits under both the daily cap and 100, and only that
-// counts toward TODAY. Returns the points earned.
+// counts toward TODAY. A rest earns nothing. The first rest on a day that is
+// not yet protected spends one of the week's two rest days, protects the day,
+// and counts as a logged day. Once those days are used, a rest on an
+// unprotected day does none of that: it still counts as a rest and still
+// returns energy. A later rest on a day that is already protected spends
+// nothing more. Returns the points earned.
 inline int applyLog(Pet &p, LogKind kind, int today) {
   int room = kDailyCap - p.progress.gained;
   if (room > 100 - p.happiness) {
@@ -135,10 +142,21 @@ inline int applyLog(Pet &p, LogKind kind, int today) {
   if (got > room) {
     got = room;
   }
-  bool firstToday = !p.progress.protectedDay;
+  bool already = p.progress.protectedDay;
+  bool protects = true;
+  if (kind == LogKind::Rest && !already) {
+    if (p.stats.weekRests < kWeekRestDays) {
+      p.stats.weekRests += 1;
+    } else {
+      protects = false;
+    }
+  }
+  bool firstToday = protects && !already;
   p.happiness += got;
   p.progress.gained += got;
-  p.progress.protectedDay = true;
+  if (protects) {
+    p.progress.protectedDay = true;
+  }
   countLog(p, kind);
   logEnergy(p.energy, kind);
   growOnLog(p.growth, firstToday);
@@ -157,7 +175,8 @@ inline void relabel(Pet &p, int ymd) {
 }
 
 // Drop happiness for each day that passed with nothing logged.
-// A protected day (any log, including rest) does not decay.
+// A protected day does not decay. A rest protects a day only while the Monday
+// week still has one of its two rest days.
 // With no saved day, or one not before today, no real day has passed, so
 // today keeps the saved progress.
 inline void rollToToday(Pet &p, int today) {
