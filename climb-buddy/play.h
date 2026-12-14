@@ -820,18 +820,20 @@ Rect buttonRect(BarButton button) {
   return {x, kButtonY + 4, w, 32};
 }
 
-// Under the log sheet only LOG (as CLOSE) works. Under the grade sheet only
-// the middle button (as SKIP) works. Under the other sheets none do.
+// Under the log sheet only CLOSE works. Under the grade sheet CANCEL and SKIP
+// work, and SEND stays dim. Under the other sheets none do.
 void drawButtons(M5Canvas &canvas, int theme, int overlay, BarButton pressed) {
   const BarButton buttons[] = {BarButton::Attempt, BarButton::Log, BarButton::Send};
+  const char *left = overlay == kOverlayGrade ? "CANCEL" : "ATTEMPT";
   const char *mid = overlay == kOverlayGrade ? "SKIP" : overlay == kOverlayLog ? "CLOSE" : "LOG";
-  const char *labels[] = {"ATTEMPT", mid, "SEND"};
+  const char *labels[] = {left, mid, "SEND"};
   canvas.fillRect(0, kButtonY, kScreenW, kScreenH - kButtonY, kInk);
   for (int i = 0; i < 3; i++) {
     Rect r = buttonRect(buttons[i]);
     bool skip = overlay == kOverlayGrade && buttons[i] == BarButton::Log;
+    bool cancel = overlay == kOverlayGrade && buttons[i] == BarButton::Attempt;
     drawRockButton(canvas, theme, r.x, r.y, r.w, r.h, labels[i], pressed == buttons[i], skip ? kName : 0);
-    bool works = overlay == kOverlayNone || (overlay == kOverlayLog && buttons[i] == BarButton::Log) || skip;
+    bool works = overlay == kOverlayNone || (overlay == kOverlayLog && buttons[i] == BarButton::Log) || skip || cancel;
     if (!works) {
       canvas.fillRectAlpha(r.x, r.y, r.w, r.h, 150, kInk);
     }
@@ -1358,7 +1360,7 @@ int plateClimber(CaveButton plate) {
 
 // Back is BACK on the STATS or PLAY sheet. Again is AGAIN on the PLAY sheet
 // once a round is over.
-enum class HeldPart { None, Bar, Log, Summary, Clock, Cave, Pet, Undo, Back, Again, Grade, GradeMode, HistoryRow, DetailBack };
+enum class HeldPart { None, Bar, Log, Summary, Clock, Cave, Pet, Undo, Back, Again, Grade, GradeMode, HistoryRow, DetailBack, GradeCancel };
 
 struct Held {
   HeldPart part;

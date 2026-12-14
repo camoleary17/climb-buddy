@@ -1216,7 +1216,24 @@ std::vector<Scenario> qaCases(void)
   cases.push_back({"attempt-opens-the-grade-sheet", kip, join({openGrades, {
     expectText("ATTEMPT"), expectText("BOULDER"), expectText("ROPE"), expectText("SKIP"), expectText("VB"), expectText("V10"),
     expectNoText("V17"), expectNoText("+2"), expectText("HAPPY 50"), expectNvs("happy", 50), expectNvs("dA", 0),
-    expectDimmedText("ATTEMPT"), expectDimmedText("SEND"), v2NotGold,
+    expectText("CANCEL"), expectDimmedText("SEND"), v2NotGold,
+  }})});
+  cases.push_back({"cancel-an-attempt-sheet", kip, join({openGrades, {
+    tapLabel("CANCEL"), wait(300),
+    expectText("HAPPY 50"), expectNvs("happy", 50), expectNvs("dA", 0),
+    expectText("ATTEMPT LOG SEND"), expectNoText("+2"),
+  }})});
+  cases.push_back({"cancel-a-send-sheet", kip, {
+    wait(200), tap("send.only"), wait(250),
+    expectText("SEND"), expectText("CANCEL"), expectText("SKIP"), expectDimmedText("SEND"),
+    tapLabel("CANCEL"), wait(300),
+    expectText("HAPPY 50"), expectNvs("happy", 50), expectNvs("dS", 0),
+    expectText("ATTEMPT LOG SEND"), expectNoText("+10"),
+  }});
+  cases.push_back({"sliding-off-cancel-leaves-the-grade-sheet", kip, join({openGrades, {
+    slide("attempt.only", "send.only"), wait(200),
+    expectText("ATTEMPT"), expectText("CANCEL"), expectText("SKIP"), expectDimmedText("SEND"),
+    expectText("HAPPY 50"), expectNvs("happy", 50), expectNvs("dA", 0), expectNoText("+2"),
   }})});
   cases.push_back({"skip-logs-the-attempt-without-a-grade", kip, join({openGrades, {
     tapLabel("SKIP"), wait(300), expectText("+2"), expectText("HAPPY 52"), expectNvs("dA", 1), expectNoText("VB"),

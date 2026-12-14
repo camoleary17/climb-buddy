@@ -115,7 +115,7 @@ Every button darkens under your finger and acts when you lift. Slide off before 
 
 - **ATTEMPT** logs an attempt. A grade sheet opens first. Happiness goes up by 2 once you pick a grade or tap **SKIP**.
 - **SEND** logs a send. The same sheet opens, titled **SEND**. Happiness goes up by 10, and the climber climbs, cheers, and comes home.
-- That sheet has **BOULDER** (VB through V17) and **ROPE** (5.0 through 5.15d). Three rows show, and a drag scrolls the rest. **SKIP** logs the climb with no grade. The sheet remembers the last list you used and the last grade you picked on it.
+- That sheet has **BOULDER** (VB through V17) and **ROPE** (5.0 through 5.15d). Three rows show, and a drag scrolls the rest. **SKIP** logs the climb with no grade. **CANCEL** closes the sheet and logs nothing. **SEND** stays dim. The sheet remembers the last list you used and the last grade you picked on it.
 - **LOG** opens the log sheet. Warm-up is +3, training is +5, endurance is +5, and rest is +4. Any of those, rest included, protects the day from the daily drop. **SESSION** shows this session's counts. Tap the summary to close it and start those counts over. Under the tiles: **CLIMBER**, **CLOCK**, **STATS**, and **PLAY**. **HISTORY** is the wide tile under them. Drag the sheet to bring it up.
 - Tap the climber to pet them. They hop, two hearts float up, and the numbers stay where they are.
 - Hold the play screen for about half a second to open the cave again. **BACK** there keeps the current climber.
