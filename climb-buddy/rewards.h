@@ -14,5 +14,5 @@ const int kGainRest = 4;
 // A logged rest (or any log) protects that day.
 const int kDailyDecay = 10;
 
-// Most happiness the buttons can add in one day. The meter still stops at 100.
-const int kDailyCap = 40;
+// Most happiness the buttons can add in one day. The meter stops at the same 100.
+const int kDailyCap = 100;
