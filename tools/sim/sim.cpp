@@ -326,6 +326,19 @@ namespace sim
   Action label(const char *what) { return {Op::Label, 0, what}; }
   Action shot(const char *what) { return {Op::Shot, 0, what}; }
   Action expectText(const char *text) { return {Op::ExpectText, 0, text}; }
+  // attempts and sends are what the day has logged. The title still shows gained over the cap.
+  Action expectToday(int attempts, int sends, int gained) {
+    static char kept[256][32];
+    static int used = 0;
+    if (used >= 256) {
+      fprintf(stderr, "expectToday ran out of label slots\n");
+      exit(2);
+    }
+    snprintf(kept[used], sizeof(kept[used]), "TODAY +%d/%d", gained, kDailyCap);
+    (void)attempts;
+    (void)sends;
+    return expectText(kept[used++]);
+  }
   Action expectNoText(const char *text) { return {Op::ExpectNoText, 0, text}; }
   // Drawn but faded, like a button that does nothing right now.
   Action expectDimmedText(const char *text) { return {Op::ExpectDimmedText, 0, text}; }
