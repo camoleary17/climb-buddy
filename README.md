@@ -25,7 +25,7 @@ All four climbers share one pet. Turn the board off and it still remembers who y
 - One shared pet: happiness, energy, today's log, session counts, and a record saved on the board
 - A grade on every attempt and send, boulder VB through V17 or rope 5.0 through 5.15d, and a history of the last 30 sessions
 - Five stages, from Rookie to Legend, with head gear that shows up on a level-up
-- A five-second undo, an onboard clock, and a stats sheet for days together, climbs, sends, and streaks
+- A 15-second undo, an onboard clock, and a stats sheet for days together, climbs, sends, and streaks
 - Night from 9 pm to 7 am: the climber sleeps, and a night climb wears a headlamp
 - A 7 pm call, with a short tune and a buzz, on a day with nothing logged
 - The screen dims, then the board sleeps, so the battery lasts longer
@@ -119,7 +119,7 @@ Every button darkens under your finger and acts when you lift. Slide off before 
 - **LOG** opens the log sheet. Warm-up is +3, training is +5, endurance is +5, and rest is +4. Any of those, rest included, protects the day from the daily drop. **SESSION** shows this session's counts. Tap the summary to close it and start those counts over. Under the tiles: **CLIMBER**, **CLOCK**, **STATS**, and **PLAY**. **HISTORY** is the wide tile under them. Drag the sheet to bring it up.
 - Tap the climber to pet them. They hop, two hearts float up, and the numbers stay where they are.
 - Hold the play screen for about half a second to open the cave again. **BACK** there keeps the current climber.
-- For 5 seconds after a log, **UNDO** sits at the top right. Tap it to take that log back, grade included.
+- For 15 seconds after a log, **UNDO** sits at the top right. Tap it to take that log back, grade included.
 
 Logging can add at most 40 happiness in a day, and the meter stops at 100. A day with nothing logged costs 10, at midnight if the board is on, or at the next boot if it is off. A new pet starts at 50. Those numbers live in `climb-buddy/rewards.h`.
 
