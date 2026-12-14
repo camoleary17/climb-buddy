@@ -521,15 +521,20 @@ def check_summary(summary, panel, slices):
     inner = inset(panel, slices["panel"])
     shown = texts(summary["texts"])
     foot = tuple(summary["foot"])
+    back = tuple(summary["back"])
+    back_face = inset(back, slices["button"])
     footers = texts_in(shown, foot)
     dates = texts_in(shown, tuple(summary["date"]))
+    chip = texts_in(shown, back_face)
     if len(footers) != 1 or len(dates) != 1:
         fail("summary footer %s and date %s" % ([t.text for t in footers], [t.text for t in dates]))
         return
+    if [t.text for t in chip] != ["BACK"]:
+        fail("summary chip shows %s" % [t.text for t in chip])
     footer, date = footers[0], dates[0]
     rows = {}
     for t in shown:
-        if t in (footer, date):
+        if t in chip or t == footer or t == date:
             continue
         if t.scale > 1:
             inside(ink(t), inner, PAD, "summary title %r" % t.text)
@@ -572,6 +577,8 @@ def check_summary(summary, panel, slices):
         fail("%s is closer than %dpx under the date" % (footer.text, FOOT_GAP))
     if footer.y + CELL > inner[1] + inner[3]:
         fail("summary footer descender hits the border")
+    if rows:
+        check_title_line("summary", shown, inner, back, slices, min(rows))
 
 
 def check_clock(clock, slices):
