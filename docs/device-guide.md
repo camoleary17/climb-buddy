@@ -83,7 +83,7 @@ The first time you turn the board on, it opens a cave with the four climbers. Ta
 
 All four climbers share one pet. Switching climbers keeps its happiness, energy, today's counts, session counts, stage, and record, and the new climber wears its own gear for the stage. A new pet starts at 50.
 
-The top bar says **HAPPY**, then a meter and the number (0 to 100). The meter is blue when the climber is sad, amber when okay, and red when happy. The climber's name is on the right.
+The top bar says **HAPPY**, then a meter and the number (0 to 100). The meter is red when the climber is sad, amber when okay, and green when happy. The climber's name is on the right.
 
 The pet also has energy, from 0 to 100, starting at 100. The **ENERGY** gauge at the top left of the scene shows it, green from 60, yellow below 60, and orange below 35, and it hides while a sheet is open or a level-up banner shows. Climbing and training spend it: a warm-up 5, an attempt 10, a send 20, training 25, and endurance 30. A logged rest brings back 60, and each new day brings back 10. It stays between 0 and 100. Energy never lowers happiness or the points a log earns, so logging always pays, even at 0. Below 35 the climber is tired. It idles calmly instead of pacing, with no hearts, a drop of sweat slides down beside its head, and for 3 seconds out of every 5 a bubble asks **REST?**. Asleep at night or calling at 7 pm it does neither. Undo gives back the energy with the log. Setting the clock brings none back, since today's progress just moves to the date you save. The numbers live in `energy.h`.
 

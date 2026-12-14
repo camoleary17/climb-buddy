@@ -233,10 +233,10 @@ std::vector<Scenario> qaCases(void)
       wait(500), tap("send"), wait(300), expectText("+5"), expectNoText("+10"), expectText("HAPPY 100"), expectNvs("happy", 100), expectNvs("gained", 5),
       wait(1000), tap("attempt"), wait(300), expectText("MAX"), expectText("HAPPY 100"), expectNvs("happy", 100), expectNvs("gained", 5),
     }},
-    {"meter-is-blue-at-30", {1, 30, true}, {wait(500), expectText("HAPPY 30"), expectPixel(50, 10, 110, 140, 200)}},
+    {"meter-is-red-at-30", {1, 30, true}, {wait(500), expectText("HAPPY 30"), expectPixel(50, 10, 232, 72, 96)}},
     {"meter-is-amber-at-31", {1, 31, true}, {wait(500), expectText("HAPPY 31"), expectPixel(50, 10, 240, 180, 60)}},
     {"meter-is-amber-at-60", {1, 60, true}, {wait(500), expectText("HAPPY 60"), expectPixel(50, 10, 240, 180, 60)}},
-    {"meter-is-red-at-61", {1, 61, true}, {wait(500), expectText("HAPPY 61"), expectPixel(50, 10, 232, 72, 96)}},
+    {"meter-is-green-at-61", {1, 61, true}, {wait(500), expectText("HAPPY 61"), expectPixel(50, 10, 90, 200, 120)}},
     {"a-day-with-nothing-logged-drops-10", kip, join({{wait(500)}, nextDay, {
       expectText("HAPPY 40 DEC 5 9:00 AM Kip"), expectNvs("happy", 40),
     }})},
