@@ -139,6 +139,8 @@ const char *heldName(const Held &h) {
       return "back";
     case HeldPart::Again:
       return "again";
+    case HeldPart::GradeCancel:
+      return "CANCEL";
     case HeldPart::None:
       break;
   }
@@ -597,7 +599,9 @@ Held heldAt(int x, int y) {
     }
   } else if (y >= kButtonY) {
     BarButton button = buttonAt(x);
-    if (overlay == kOverlayGrade && button == BarButton::Log) {
+    if (overlay == kOverlayGrade && button == BarButton::Attempt) {
+      h.part = HeldPart::GradeCancel;
+    } else if (overlay == kOverlayGrade && button == BarButton::Log) {
       h.part = HeldPart::Grade;
       h.index = kGradeSkip;
     } else if (overlay == kOverlayNone || (overlay == kOverlayLog && button == BarButton::Log)) {
@@ -657,6 +661,9 @@ void release(const Held &h) {
     } else {
       openGrade(true);
     }
+  } else if (h.part == HeldPart::GradeCancel) {
+    overlay = kOverlayNone;
+    dragScroll = false;
   } else if (h.part == HeldPart::Grade) {
     commitGrade(h.index);
   } else if (h.part == HeldPart::GradeMode) {
@@ -769,6 +776,8 @@ Scene buildScene(uint32_t now) {
   BarButton pressed = held.part == HeldPart::Bar ? held.bar : BarButton::None;
   if (held.part == HeldPart::Grade && held.index == kGradeSkip) {
     pressed = BarButton::Log;
+  } else if (held.part == HeldPart::GradeCancel) {
+    pressed = BarButton::Attempt;
   }
   play.buttons = {overlay, pressed};
   play.overlay.kind = overlay;

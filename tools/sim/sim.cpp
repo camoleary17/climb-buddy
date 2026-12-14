@@ -1341,6 +1341,7 @@ namespace layout
     case HeldPart::Undo: return "UNDO chip";
     case HeldPart::Back: return overlay == kOverlayStats ? "stats BACK" : "play BACK";
     case HeldPart::Again: return "play AGAIN";
+    case HeldPart::GradeCancel: return "bar CANCEL";
     case HeldPart::None: break;
     }
     return "unnamed";
