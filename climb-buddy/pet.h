@@ -22,7 +22,7 @@ struct Progress {
   int rest;
 };
 
-// Cleared only when the summary is closed.
+// Cleared only when END SESSION is confirmed.
 struct Session {
   int attempts;
   int sends;

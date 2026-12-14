@@ -28,10 +28,12 @@ void logTile(std::vector<Action> &steps, const char *text, int after = 1500)
   add(steps, {tap("log"), wait(500), tapLabel(text), wait(after)});
 }
 
-// Closes whatever the last tile opened, by whichever of these it shows.
+// Closes whatever the last tile opened. END SESSION then CONFIRM ends the
+// session. BACK leaves the other sheets. CLOSE leaves the log. A label the
+// sheet does not show is skipped.
 void closeSheet(std::vector<Action> &steps)
 {
-  add(steps, {tapLabel("Tap to close"), wait(300), tapLabel("BACK"), wait(300), tapLabel("CLOSE"), wait(1000)});
+  add(steps, {tapLabel("END SESSION"), wait(300), tapLabel("CONFIRM"), wait(300), tapLabel("BACK"), wait(300), tapLabel("CLOSE"), wait(1000)});
 }
 
 void switchClimber(std::vector<Action> &steps, const char *name)

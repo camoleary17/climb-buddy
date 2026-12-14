@@ -820,18 +820,20 @@ Rect buttonRect(BarButton button) {
   return {x, kButtonY + 4, w, 32};
 }
 
-// Under the log sheet only LOG (as CLOSE) works. Under the grade sheet only
-// the middle button (as SKIP) works. Under the other sheets none do.
+// Under the log sheet only CLOSE works. Under the grade sheet CANCEL and SKIP
+// work, and SEND stays dim. Under the other sheets none do.
 void drawButtons(M5Canvas &canvas, int theme, int overlay, BarButton pressed) {
   const BarButton buttons[] = {BarButton::Attempt, BarButton::Log, BarButton::Send};
+  const char *left = overlay == kOverlayGrade ? "CANCEL" : "ATTEMPT";
   const char *mid = overlay == kOverlayGrade ? "SKIP" : overlay == kOverlayLog ? "CLOSE" : "LOG";
-  const char *labels[] = {"ATTEMPT", mid, "SEND"};
+  const char *labels[] = {left, mid, "SEND"};
   canvas.fillRect(0, kButtonY, kScreenW, kScreenH - kButtonY, kInk);
   for (int i = 0; i < 3; i++) {
     Rect r = buttonRect(buttons[i]);
     bool skip = overlay == kOverlayGrade && buttons[i] == BarButton::Log;
+    bool cancel = overlay == kOverlayGrade && buttons[i] == BarButton::Attempt;
     drawRockButton(canvas, theme, r.x, r.y, r.w, r.h, labels[i], pressed == buttons[i], skip ? kName : 0);
-    bool works = overlay == kOverlayNone || (overlay == kOverlayLog && buttons[i] == BarButton::Log) || skip;
+    bool works = overlay == kOverlayNone || (overlay == kOverlayLog && buttons[i] == BarButton::Log) || skip || cancel;
     if (!works) {
       canvas.fillRectAlpha(r.x, r.y, r.w, r.h, 150, kInk);
     }
@@ -1083,14 +1085,30 @@ void drawGame(M5Canvas &canvas, int theme, const GameSheet &sheet) {
 
 const int kSummaryFootInset = 12;
 const int kPressNudgePx = 1;
+// The layout check rejects a touch shorter than a fingertip.
+const int kSummaryEndHit = 36;
 
 Rect summaryFootRect() {
   return {kPanelX + kPanelSlice, kPanelY + kPanelH - kPanelSlice - kSummaryFootInset, kPanelW - 2 * kPanelSlice, kGlyphPx + kPressNudgePx + kShadowPx};
 }
 
+// The button's touch fills the space under the date and stops at the bezel.
+Rect summaryEndHit() {
+  Rect foot = summaryFootRect();
+  return {foot.x, kButtonY - kSummaryEndHit, foot.w, kSummaryEndHit};
+}
+
 Rect summaryDateRect() {
   int x = kPanelX + kPanelSlice + 8;
-  return {x, summaryFootRect().y - 20, kPanelX + kPanelW - kPanelSlice - x, kCapPx + 1};
+  Rect hit = summaryEndHit();
+  int h = kCapPx + 1;
+  return {x, hit.y - h, kPanelX + kPanelW - kPanelSlice - x, h};
+}
+
+Rect summaryAskRect() {
+  Rect foot = summaryFootRect();
+  Rect hit = summaryEndHit();
+  return {foot.x, hit.y + 2, foot.w, kCapPx + 1};
 }
 
 struct When {
@@ -1119,20 +1137,21 @@ struct SummarySheet {
   int gained;
   When when;
   bool pressed;
+  bool confirm;
+  bool backDown;
 };
 
 void drawSummary(M5Canvas &canvas, int theme, const SummarySheet &sheet) {
-  drawPanel(canvas, theme, kPanelX, kPanelY, kPanelW, kPanelH);
+  drawSheetTitle(canvas, theme, "Session");
+  drawBackChip(canvas, theme, sheet.backDown);
   int x = kPanelX + kPanelSlice + 8;
-  int innerY = kPanelY + kPanelSlice;
-  drawPx(canvas, x, innerY + 3, "Session", 2, kName);
   const char *labels[] = {"Attempts", "Sends", "Warm-ups", "Training", "Endurance", "Rest"};
   const Summary &s = sheet.session;
   int values[] = {s.attempts, s.sends, s.warm, s.train, s.endure, s.rest};
   char line[48];
   // One column. The right edge sits 24px inside the panel's inner border.
   int valueRight = kPanelX + kPanelW - kPanelSlice - 24;
-  int row = innerY + 20;
+  int row = kPanelY + kPanelSlice + kSheetChipH;
   int pitch = 14;
   for (int i = 0; i < 6; i++) {
     drawLeftText(canvas, x, row, pitch, labels[i], 1, kPaper);
@@ -1147,8 +1166,13 @@ void drawSummary(M5Canvas &canvas, int theme, const SummarySheet &sheet) {
   formatWhenFull(line, sizeof(line), when.year, when.month, when.day, when.hour, when.minute);
   Rect date = summaryDateRect();
   drawPx(canvas, date.x, date.y, line, 1, kPaper);
+  if (sheet.confirm) {
+    Rect ask = summaryAskRect();
+    drawCenteredText(canvas, ask.x, ask.y, ask.w, ask.h, "End this session?", 1, kPaper);
+  }
   Rect foot = summaryFootRect();
-  drawCenteredText(canvas, foot.x, foot.y + (sheet.pressed ? kPressNudgePx : 0), foot.w, kCapPx, "Tap to close", 1, sheet.pressed ? kPaper : kName);
+  const char *action = sheet.confirm ? "CONFIRM" : "END SESSION";
+  drawCenteredText(canvas, foot.x, foot.y + (sheet.pressed ? kPressNudgePx : 0), foot.w, kCapPx, action, 1, sheet.pressed ? kPaper : kName);
 }
 
 enum class ClockField { Hour, Minute, AmPm, Month, Day, Year };
@@ -1356,9 +1380,9 @@ int plateClimber(CaveButton plate) {
   return (int)plate - (int)CaveButton::DustyPlate;
 }
 
-// Back is BACK on the STATS or PLAY sheet. Again is AGAIN on the PLAY sheet
+// Back is the BACK chip on a sheet. Again is AGAIN on the PLAY sheet
 // once a round is over.
-enum class HeldPart { None, Bar, Log, Summary, Clock, Cave, Pet, Undo, Back, Again, Grade, GradeMode, HistoryRow, DetailBack };
+enum class HeldPart { None, Bar, Log, Summary, Clock, Cave, Pet, Undo, Back, Again, Grade, GradeMode, HistoryRow, DetailBack, GradeCancel };
 
 struct Held {
   HeldPart part;
@@ -2191,8 +2215,14 @@ void addSummaryDamage(Damage &damage, const SummarySheet &was, const SummaryShee
     addDamage(damage, kPanelRect);
     return;
   }
-  if (was.pressed != now.pressed) {
+  if (was.pressed != now.pressed || was.confirm != now.confirm) {
     addDamage(damage, summaryFootRect());
+  }
+  if (was.confirm != now.confirm) {
+    addDamage(damage, summaryAskRect());
+  }
+  if (was.backDown != now.backDown) {
+    addDamage(damage, backChipRect());
   }
   if (!sameWhen(was.when, now.when)) {
     addDamage(damage, summaryDateRect());

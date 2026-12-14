@@ -589,6 +589,7 @@ namespace fuzz
     {
       all.push_back(gradeToggleHit(false));
       all.push_back(gradeToggleHit(true));
+      all.push_back(buttonRect(BarButton::Attempt));
       all.push_back(buttonRect(BarButton::Log));
       Rect window = gradeWindowRect();
       for (int i = 0; i < gradeCount(gradeRope != 0); ++i)
@@ -971,10 +972,11 @@ namespace fuzz
     case HeldPart::Pet: return play && overlay == kOverlayNone;
     case HeldPart::Undo: return play && overlay == kOverlayNone && undoOpen(paintedAt());
     case HeldPart::Back:
-      return play && (overlay == kOverlayStats || overlay == kOverlayGame || overlay == kOverlayHistory || overlay == kOverlayDetail);
+      return play && (overlay == kOverlayStats || overlay == kOverlayGame || overlay == kOverlayHistory || overlay == kOverlayDetail || overlay == kOverlaySummary);
     case HeldPart::Grade:
       return play && overlay == kOverlayGrade && (h.index == kGradeSkip || (h.index >= 0 && h.index < gradeCount(gradeRope != 0)));
     case HeldPart::GradeMode: return play && overlay == kOverlayGrade && (h.index == 0 || h.index == 1);
+    case HeldPart::GradeCancel: return play && overlay == kOverlayGrade;
     case HeldPart::HistoryRow: return play && overlay == kOverlayHistory && h.index >= 0 && h.index < historyRows(history);
     case HeldPart::Again: return play && overlay == kOverlayGame && game.over;
     case HeldPart::Cave:
