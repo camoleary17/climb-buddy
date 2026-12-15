@@ -831,6 +831,7 @@ Scene buildScene(uint32_t now) {
     play.overlay.game.backDown = held.part == HeldPart::Back;
     play.overlay.game.againDown = held.part == HeldPart::Again;
   }
+  formatTodayLine(play.todayLine, sizeof(play.todayLine), pet.progress.attempts, pet.progress.sends, history);
   return scene;
 }
 
