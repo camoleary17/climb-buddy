@@ -660,7 +660,7 @@ void drawStatus(M5Canvas &canvas, const Character &who, int happiness, int month
 
   const Rect &track = kHappyTrack;
   canvas.fillRect(track.x, track.y, track.w, track.h, kTrack);
-  const uint16_t fills[] = {rgb565(110, 140, 200), rgb565(240, 180, 60), rgb565(232, 72, 96)};
+  const uint16_t fills[] = {rgb565(232, 72, 96), rgb565(240, 180, 60), rgb565(90, 200, 120)};
   uint16_t fill = fills[moodFromHappiness(happiness)];
   int width = ((track.w - 2) * happiness) / 100;
   if (width > 0) {
@@ -1545,7 +1545,7 @@ void drawChip(M5Canvas &canvas, int theme, const Chip &chip) {
 
 // Energy's gauge sits at the scene's top left and reads like the status
 // bar's meter: a label, a bar, and the number. Its colors are a battery's,
-// apart from the meter's, whose red means happy.
+// apart from the meter's, whose green means happy.
 const Rect kEnergyRect = {4, kSceneTop + 4, 134, 14};
 const Rect kEnergyTrack = {kEnergyRect.x + 56, kEnergyRect.y + 3, 46, 8};
 const int kEnergyLow = 60;
