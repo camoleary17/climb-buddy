@@ -116,14 +116,16 @@ Every button darkens under your finger and acts when you lift. Slide off before 
 - **ATTEMPT** logs an attempt. A grade sheet opens first. Happiness goes up by 2 once you pick a grade or tap **SKIP**.
 - **SEND** logs a send. The same sheet opens, titled **SEND**. Happiness goes up by 10, and the climber climbs, cheers, and comes home.
 - That sheet has **BOULDER** (VB through V17) and **ROPE** (5.0 through 5.15d). Three rows show, and a drag scrolls the rest. **SKIP** logs the climb with no grade. **CANCEL** closes the sheet and logs nothing. **SEND** stays dim. The sheet remembers the last list you used and the last grade you picked on it.
-- **LOG** opens the log sheet. Warm-up is +3, training is +5, endurance is +5, and rest is +4. Any of those, rest included, protects the day from the daily drop. **SESSION** shows this session's counts. Tap **END SESSION**, then **CONFIRM**, to start those counts over. **BACK** leaves the counts as they are. Under the tiles: **CLIMBER**, **CLOCK**, **STATS**, and **PLAY**. **HISTORY** is the wide tile under them. Drag the sheet to bring it up.
+- **LOG** opens the log sheet. Warm-up is +3, training is +5, endurance is +5, and rest is +4.
+  Any of those, rest included, protects the day from the daily drop.
+  **SESSION** shows this session's counts. Tap **END SESSION**, then **CONFIRM**, to start those counts over. **BACK** leaves the counts as they are. Under the tiles: **CLIMBER**, **CLOCK**, **STATS**, and **PLAY**. **HISTORY** is the wide tile under them. Drag the sheet to bring it up.
 - Tap the climber to pet them. They hop, two hearts float up, and the numbers stay where they are.
 - Hold the play screen for about half a second to open the cave again. **BACK** there keeps the current climber.
 - For 15 seconds after a log, **UNDO** sits at the top right. Tap it to take that log back, grade included.
 
 Logging can add at most 40 happiness in a day, and the meter stops at 100. A day with nothing logged costs 10, at midnight if the board is on, or at the next boot if it is off. A new pet starts at 50. Those numbers live in `climb-buddy/rewards.h`.
 
-The **HAPPY** meter is blue at 30 or below, amber from 31 to 60, and red above 60. Sad is the grey place, with rain, and the climber slumped. Okay is a calm idle. Happy, they pace or bounce and a heart pops up. Energy starts at 100. Climbing and training spend it, a logged rest brings a lot back, and each new day brings a little. Below 35 the climber looks tired and a bubble asks **REST?**. A log still earns its points at any energy, including zero.
+The **HAPPY** meter is red at 30 or below, amber from 31 to 60, and green above 60. Sad is the grey place, with rain, and the climber slumped. Okay is a calm idle. Happy, they pace or bounce and a heart pops up. Energy starts at 100. Climbing and training spend it, a logged rest brings a lot back, and each new day brings a little. Below 35 the climber looks tired and a bubble asks **REST?**. A log still earns its points at any energy, including zero.
 
 **STATS** is the record: stage, days together, climbs, sends, the streak, and this week's happiness. **PLAY** starts Catch. Holds drop for 25 seconds, and you tilt the board to run the climber along the pad. A hold scores 1 and a gold hold scores 3. The score lasts until the board restarts, and the pet's happiness stays as it was.
 
