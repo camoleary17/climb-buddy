@@ -262,7 +262,14 @@ void logAct(LogKind kind, int act, int scale) {
   if (kind == LogKind::Attempt || kind == LogKind::Send) {
     historyAdd(history, kind == LogKind::Send, gradeRope != 0, pendingGrade, pet.progress.ymd);
   }
-  startPop(got > 0 ? kPopPoints : kPopMax, got, scale);
+  // A reward of 0, such as a rest, earns nothing, so it does not float MAX.
+  if (got > 0) {
+    startPop(kPopPoints, got, scale);
+  } else if (logGain(kind) > 0) {
+    startPop(kPopMax, got, scale);
+  } else {
+    popStart = {};
+  }
   startLevelUp(undoTo.growth.stage, pet.growth.stage, millis(), characterIndex, act);
 }
 

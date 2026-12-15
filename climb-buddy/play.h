@@ -992,9 +992,14 @@ void drawTile(M5Canvas &canvas, int theme, const Rect &r, const char *label, con
   drawFrame(canvas, theme, false, r.x, r.y, r.w, r.h);
   int innerX = r.x + kBtnSlice;
   int innerW = r.w - 2 * kBtnSlice;
-  int top = r.y + (r.h - (kCapPx * 2 + 5)) / 2 + (pressed ? 1 : 0);
+  // A rest earns nothing, so its face is the name alone instead of "+0".
+  bool bare = points[0] == '+' && points[1] == '0' && points[2] == '\0';
+  int block = bare ? kCapPx : kCapPx * 2 + 5;
+  int top = r.y + (r.h - block) / 2 + (pressed ? 1 : 0);
   drawCenteredText(canvas, innerX, top, innerW, kCapPx, label, 1, pressed ? kName : kPaper);
-  drawCenteredText(canvas, innerX, top + kCapPx + 5, innerW, kCapPx, points, 1, kName);
+  if (!bare) {
+    drawCenteredText(canvas, innerX, top + kCapPx + 5, innerW, kCapPx, points, 1, kName);
+  }
 }
 
 struct LogSheet {

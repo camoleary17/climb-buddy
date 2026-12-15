@@ -95,6 +95,7 @@ namespace fuzz
     {"week-start", [](Pet &p) -> int & { return p.stats.weekStartYmd; }},
     {"week-gain", [](Pet &p) -> int & { return p.stats.weekGain; }},
     {"best-week", [](Pet &p) -> int & { return p.stats.bestWeek; }},
+    {"week-rests", [](Pet &p) -> int & { return p.stats.weekRests; }},
     {"energy", [](Pet &p) -> int & { return p.energy.level; }},
   };
 
@@ -818,19 +819,28 @@ namespace fuzz
 
   int earned(const Pet &b, const Count &c) { return std::max(0, std::min({c.gain, kDailyCap - b.progress.gained, 100 - b.happiness})); }
 
-  // The day's first log makes it a logged day: the climber grows a day older
-  // and the streak a day longer.
+  // The day's first protecting log makes it a logged day: the climber grows a
+  // day older and the streak a day longer. A rest earns nothing. It protects
+  // the day only while the Monday week has a rest day left, and a later rest
+  // on a protected day spends none.
   Pet logged(const Pet &b, const Count &c)
   {
     Pet m = b;
     int got = earned(b, c);
+    bool already = b.progress.protectedDay;
+    bool protects = true;
+    if (c.day == &Progress::rest && !already)
+    {
+      if (b.stats.weekRests < kWeekRestDays) { m.stats.weekRests += 1; }
+      else { protects = false; }
+    }
     m.happiness += got;
     m.progress.gained += got;
-    m.progress.protectedDay = true;
+    if (protects) { m.progress.protectedDay = true; }
     m.progress.*c.day += 1;
     m.session.*c.run += 1;
     m.energy.level = std::clamp(b.energy.level + kEnergyChanges[&c - kCounts], 0, kEnergyFull);
-    bool first = !b.progress.protectedDay;
+    bool first = protects && !already;
     if (first)
     {
       m.growth.loggedDays += 1;
@@ -859,7 +869,9 @@ namespace fuzz
     Pet m = b;
     if (m.growth.bornYmd == 0) { m.growth.bornYmd = day; }
     m.progress.ymd = day;
-    m.stats.weekStartYmd = weekStart(day);
+    int monday = weekStart(day);
+    if (monday != b.stats.weekStartYmd) { m.stats.weekRests = 0; }
+    m.stats.weekStartYmd = monday;
     return m;
   }
 
@@ -876,7 +888,11 @@ namespace fuzz
     m.energy.level = std::clamp(b.energy.level + (dayNumber(today) - dayNumber(b.progress.ymd)) * kEnergyPerDay, 0, kEnergyFull);
     bool yesterdayLogged = b.progress.protectedDay && dayNumber(today) - dayNumber(b.progress.ymd) == 1;
     if (!yesterdayLogged) { m.stats.streak = 0; }
-    if (weekStart(today) != b.stats.weekStartYmd) { m.stats.weekGain = 0; }
+    if (weekStart(today) != b.stats.weekStartYmd)
+    {
+      m.stats.weekGain = 0;
+      m.stats.weekRests = 0;
+    }
     m.progress = {};
     return relabeled(m, today);
   }
@@ -1066,6 +1082,7 @@ namespace fuzz
           [&] { return str("%s gained %d, want 0..%d", whose, now.progress.gained, kDailyCap); });
     int points = 0;
     bool any = false;
+    bool nonRest = false;
     for (const Count &c : kCounts)
     {
       int day = now.progress.*c.day;
@@ -1073,6 +1090,7 @@ namespace fuzz
       check("count-range", day >= 0 && run >= 0, [&] { return str("%s %s day %d session %d, want >= 0", whose, c.name, day, run); });
       points += c.gain * day;
       any = any || day > 0;
+      if (c.day != &Progress::rest) { nonRest = nonRest || day > 0; }
     }
     int capped = std::min(kDailyCap, points);
     check("gained-matches-counts", now.progress.gained == capped || (now.happiness == 100 && now.progress.gained < capped), [&] {
@@ -1081,8 +1099,11 @@ namespace fuzz
     });
     check("happiness-covers-gained", now.happiness >= now.progress.gained,
           [&] { return str("%s happiness %d below the %d gained today", whose, now.happiness, now.progress.gained); });
-    check("protected-matches-counts", now.progress.protectedDay == any,
-          [&] { return str("%s protected %d, want %d from the day's counts (%s)", whose, now.progress.protectedDay, any, describe(now).c_str()); });
+    // A climb protects the day. A rest protects it only while the week has a
+    // rest day left, so a rest count can sit on an unprotected day.
+    bool protOk = nonRest ? now.progress.protectedDay : (!any ? !now.progress.protectedDay : true);
+    check("protected-matches-counts", protOk,
+          [&] { return str("%s protected %d with non-rest %d and any log %d (%s)", whose, now.progress.protectedDay, nonRest, any, describe(now).c_str()); });
     const Growth &g = now.growth;
     check("stage-follows-logged-days", g.stage == stageAt(g.loggedDays),
           [&] { return str("%s stage %d after %d logged days, want %d", whose, g.stage, g.loggedDays, stageAt(g.loggedDays)); });
@@ -1091,6 +1112,8 @@ namespace fuzz
           [&] { return str("%s streak %d, best %d", whose, s.streak, s.bestStreak); });
     check("week-within-best", s.weekGain >= 0 && s.weekGain <= s.bestWeek,
           [&] { return str("%s this week +%d, best week +%d", whose, s.weekGain, s.bestWeek); });
+    check("week-rests", s.weekRests >= 0 && s.weekRests <= kWeekRestDays,
+          [&] { return str("%s used %d protected rest days this week, want 0..%d", whose, s.weekRests, kWeekRestDays); });
     check("totals-cover-kinds", s.totalAttempts >= 0 && s.totalSends >= 0 && s.totalAttempts + s.totalSends <= s.totalLogs,
           [&] { return str("%s %d attempts and %d sends in %d logs", whose, s.totalAttempts, s.totalSends, s.totalLogs); });
   }
@@ -1233,7 +1256,8 @@ namespace fuzz
             [&] { return str("a log of %s from %s left %s, want %s", c.name, describe(b).c_str(), describe(a).c_str(), describe(want).c_str()); });
       int got = earned(rolled, c);
       const Pop &pop = shown.play.pop;
-      check("log-pop", pop.kind == (got > 0 ? kPopPoints : kPopMax) && pop.points == got,
+      int wantKind = got > 0 ? kPopPoints : (c.gain > 0 ? kPopMax : kPopNone);
+      check("log-pop", pop.kind == wantKind && (wantKind == kPopNone || pop.points == got),
             [&] { return str("a log that earned %d floats pop kind %d with %d points", got, pop.kind, pop.points); });
       bool raises = want.growth.stage > rolled.growth.stage;
       check("level-up-starts", !raises || (gLevelUp.on && gLevelUp.from == rolled.growth.stage && gLevelUp.to == want.growth.stage), [&] {
@@ -1241,7 +1265,7 @@ namespace fuzz
                    gLevelUp.from, gLevelUp.to);
       });
       if (!same(rolled, b)) { current.tally["logs-that-roll"] += 1; }
-      if (got == 0) { current.tally["maxes"] += 1; }
+      if (got == 0 && c.gain > 0) { current.tally["maxes"] += 1; }
       else if (got < std::min(c.gain, kDailyCap - rolled.progress.gained)) { current.tally["gains-held-at-100"] += 1; }
       return c.name;
     }
@@ -1789,10 +1813,10 @@ namespace fuzz
 
   void putV2Blob(Preferences &prefs, const Board &b, uint8_t version)
   {
-    Saved blob;
+    SavedV3 blob;
     memset(&blob, 0, sizeof(blob));
     blob.version = version;
-    storePet(blob.pet, b.pet);
+    storePetV3(blob.pet, b.pet);
     blob.world.lastCallYmd = b.world.lastCallYmd;
     prefs.putBytes("state", &blob, sizeof(blob));
   }
@@ -1842,6 +1866,8 @@ namespace fuzz
   {
     Board b = s.save == Save::V2 || s.save == Save::V2OverOldKeys ? s.saved : freshBoard();
     b.climber = s.character;
+    // A version 2 image has no rest-day count, so the load starts it at 0.
+    if (s.save == Save::V2 || s.save == Save::V2OverOldKeys) { b.pet.stats.weekRests = 0; }
     if (s.save == Save::None || s.save == Save::V2 || s.save == Save::V2OverOldKeys) { return b; }
     Pet &p = b.pet;
     const Pet &old = s.saved.pet;

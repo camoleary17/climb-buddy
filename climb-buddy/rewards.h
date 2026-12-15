@@ -8,10 +8,10 @@ const int kGainSend = 10;
 const int kGainWarmup = 3;
 const int kGainTraining = 5;
 const int kGainEndurance = 5;
-const int kGainRest = 4;
+const int kGainRest = 0;
 
 // Happiness lost per day with no logged activity.
-// A logged rest (or any log) protects that day.
+// A rest adds no happiness, and it protects the day on at most two Monday-week days.
 const int kDailyDecay = 10;
 
 // Most happiness the buttons can add in one day. The meter stops at the same 100.
