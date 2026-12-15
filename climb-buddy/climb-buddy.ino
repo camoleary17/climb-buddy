@@ -9,7 +9,7 @@
   The session sheet shows the counts. END SESSION asks before they start over.
   BACK leaves them.
   Tap UNDO, top right, within 15 seconds to take back the last log.
-  Hold for half a second to choose a different climber.
+  Hold for a second and a half to choose a different climber.
 
   Point values live in rewards.h. Where they stand is in layout.h.
 */
@@ -76,6 +76,7 @@ Scene shown = {};
 Game game = {};
 
 const uint16_t kHoldMs = 500;
+const uint16_t kCaveHoldMs = 1500;
 
 uint32_t nextFrameAt = 0;
 
@@ -1231,7 +1232,7 @@ void setup() {
   historyClear(undoHistory);
   M5.begin();
   M5.Display.setTextWrap(false);
-  M5.Touch.setHoldThresh(kHoldMs);
+  M5.Touch.setHoldThresh(kCaveHoldMs);
 
   canvas.setColorDepth(16);
   canvas.setPsram(true);

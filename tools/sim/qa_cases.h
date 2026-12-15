@@ -55,7 +55,7 @@ std::vector<Scenario> qaCases(void)
   const std::vector<Action> openLog = {tap("log"), wait(300)};
   const std::vector<Action> openSummary = {tap("log"), wait(300), tap("log.end"), wait(300)};
   const std::vector<Action> openClock = {tap("log"), wait(300), tap("log.clock"), wait(300)};
-  const std::vector<Action> openCave = {hold("scene-right", 700), wait(300)};
+  const std::vector<Action> openCave = {hold("scene-right", 1600), wait(300)};
   const std::vector<Action> sendFourTimes = {
     wait(500), tap("send"), wait(300), tap("send"), wait(300), tap("send"), wait(300), tap("send"), wait(300),
   };
@@ -301,7 +301,7 @@ std::vector<Scenario> qaCases(void)
       expectText("CHOOSE CLIMBER"), expectText("BACK"),
     }})},
     {"a-hold-does-not-press-the-button-under-it", kip, {
-      wait(500), hold("attempt", 700), wait(300), expectText("CHOOSE CLIMBER"),
+      wait(500), hold("attempt", 1600), wait(300), expectText("CHOOSE CLIMBER"),
       tap("select.back"), wait(300), expectText("HAPPY 50"), expectNvs("happy", 50),
     }},
     {"cave-back-keeps-the-climber", kip, join({{wait(500)}, openCave, {
@@ -445,7 +445,7 @@ std::vector<Scenario> qaCases(void)
       wait(9600), tap("send"), wait(500), expectText("+10"), wait(800), expectNoText("+10"),
     }},
     {"holding-opens-the-cave-across-the-millis-wrap", kipBeforeWrap, {
-      wait(9700), hold("scene-right", 700), wait(300), expectText("CHOOSE CLIMBER"),
+      wait(9700), hold("scene-right", 1600), wait(300), expectText("CHOOSE CLIMBER"),
     }},
     {"undo-keeps-working-across-the-millis-wrap", kipBeforeWrap, {
       wait(8000), tap("send"), wait(1000), expectText("UNDO"), wait(2000), expectText("UNDO"), tap("undo"), wait(300),
@@ -508,8 +508,8 @@ std::vector<Scenario> qaCases(void)
       expectText("HAPPY 50"), expectNvs("dA", 0), expectNoText("CHOOSE CLIMBER"),
     }},
     {"a-hold-opens-the-cave-only-for-the-second-finger", kip, {
-      wait(500), rest("bezel.left"), wait(300), rest("scene-right"), wait(300), expectNoText("CHOOSE CLIMBER"),
-      wait(300), expectText("CHOOSE CLIMBER"), lift("scene-right"), lift("bezel.left"), wait(300),
+      wait(500), rest("bezel.left"), wait(300), rest("scene-right"), wait(600), expectNoText("CHOOSE CLIMBER"),
+      wait(1000), expectText("CHOOSE CLIMBER"), lift("scene-right"), lift("bezel.left"), wait(300),
       expectText("CHOOSE CLIMBER"), expectNvs("dA", 0),
     }},
   });
