@@ -790,7 +790,7 @@ Scene buildScene(uint32_t now) {
   play.overlay.kind = overlay;
   When when = {clockYear, clockMonth, clockDay, clockHour, clockMinute};
   if (overlay == kOverlayLog) {
-    play.overlay.log = {pet.progress.gained, held.part == HeldPart::Log ? held.tile : LogTile::None, logScroll};
+    play.overlay.log = {pet.progress.gained, held.part == HeldPart::Log ? held.tile : LogTile::None, logScroll, pet.progress.attempts, pet.progress.sends};
   } else if (overlay == kOverlayGrade) {
     int last = gradeRope ? history.lastRope : history.lastBoulder;
     int down = -1;

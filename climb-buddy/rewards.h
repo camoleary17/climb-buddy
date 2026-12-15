@@ -14,5 +14,5 @@ const int kGainRest = 0;
 // A rest adds no happiness, and it protects the day on at most two Monday-week days.
 const int kDailyDecay = 10;
 
-// Most happiness the buttons can add in one day. The meter still stops at 100.
-const int kDailyCap = 40;
+// Most happiness the buttons can add in one day. The meter stops at the same 100.
+const int kDailyCap = 100;

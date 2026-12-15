@@ -326,7 +326,7 @@ namespace sim
   Action label(const char *what) { return {Op::Label, 0, what}; }
   Action shot(const char *what) { return {Op::Shot, 0, what}; }
   Action expectText(const char *text) { return {Op::ExpectText, 0, text}; }
-  // attempts and sends are what the day has logged. The title still shows gained over the cap.
+  // The log title is today's attempts and sends. gained is not part of the label.
   Action expectToday(int attempts, int sends, int gained) {
     static char kept[256][32];
     static int used = 0;
@@ -334,9 +334,8 @@ namespace sim
       fprintf(stderr, "expectToday ran out of label slots\n");
       exit(2);
     }
-    snprintf(kept[used], sizeof(kept[used]), "TODAY +%d/%d", gained, kDailyCap);
-    (void)attempts;
-    (void)sends;
+    snprintf(kept[used], sizeof(kept[used]), "%d ATT %d SEND", attempts, sends);
+    (void)gained;
     return expectText(kept[used++]);
   }
   Action expectNoText(const char *text) { return {Op::ExpectNoText, 0, text}; }
