@@ -1001,6 +1001,8 @@ struct LogSheet {
   int gained;
   LogTile down;
   int scroll;
+  int attempts;
+  int sends;
 };
 
 // The panel, and the title centered on the chip's line.
@@ -1025,8 +1027,8 @@ void drawScrollBar(M5Canvas &canvas, int theme, int x, int y, int h, int scroll,
 
 void drawLogMenu(M5Canvas &canvas, int theme, const LogSheet &sheet) {
   drawSheetTitle(canvas, theme, "LOG");
-  char line[16];
-  snprintf(line, sizeof(line), "TODAY +%d/%d", sheet.gained, kDailyCap);
+  char line[32];
+  snprintf(line, sizeof(line), "%d ATT %d SEND", sheet.attempts, sheet.sends);
   Rect chip = logTileRect(LogTile::Session);
   drawRightText(canvas, chip.x - 8, chip.y, chip.h, line, 1, sheet.gained >= kDailyCap ? kName : kPaper);
   drawRockButton(canvas, theme, chip.x, chip.y, chip.w, chip.h, "SESSION", sheet.down == LogTile::Session);
