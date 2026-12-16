@@ -57,7 +57,10 @@ struct Rect {
 
 const Rect kNoRect = {0, 0, 0, 0};
 const Rect kWholeScreen = {0, 0, kScreenW, kScreenH};
-const Rect kStatusRect = {0, 0, kScreenW, kSceneTop};
+// 32px tall, so it covers the top of the scene. The scene still starts at kSceneTop.
+const int kStatusH = 32;
+const int kStatusLine = 16;
+const Rect kStatusRect = {0, 0, kScreenW, kStatusH};
 const Rect kSceneRect = {0, kSceneTop, kScreenW, kButtonY - kSceneTop};
 const Rect kButtonRect = {0, kButtonY, kScreenW, kScreenH - kButtonY};
 const Rect kPanelRect = {kPanelX, kPanelY, kPanelW, kPanelH};
@@ -640,7 +643,8 @@ const char *monthName(int month) {
 
 // "DEC 4 3:05 PM". Year is left off so this fits the status bar.
 const char kLongestWhen[] = "SEP 30 12:59 PM";
-const int kWhenMaxW = (int)(sizeof(kLongestWhen) - 1) * kGlyphPx;
+const int kStatusScale = 2;
+const int kWhenMaxW = (int)(sizeof(kLongestWhen) - 1) * kGlyphPx * kStatusScale;
 
 void formatWhen(char *buf, size_t n, int month, int day, int hour, int minute) {
   snprintf(buf, n, "%s %d %d:%02d %s", monthName(month), day, hourTo12(hour), minute, hourIsPm(hour) ? "PM" : "AM");
@@ -650,13 +654,13 @@ void formatWhenFull(char *buf, size_t n, int year, int month, int day, int hour,
   snprintf(buf, n, "%s %d %d  %d:%02d %s", monthName(month), day, year, hourTo12(hour), minute, hourIsPm(hour) ? "PM" : "AM");
 }
 
-// Narrower than before so the date and 12-hour clock fit before the name.
-const Rect kHappyTrack = {48, 6, 46, 8};
+// On the HAPPY line: 4px after the word, and the number starts 4px after it.
+const Rect kHappyTrack = {88, 4, 46, 8};
 
 void drawStatus(M5Canvas &canvas, const Character &who, int happiness, int month, int day, int hour, int minute) {
-  canvas.fillRect(0, 0, kScreenW, kSceneTop, kInk);
-  int textY = inkTopIn(0, kSceneTop, 1);
-  drawPx(canvas, 4, textY, "HAPPY", 1, kPaper);
+  canvas.fillRect(0, 0, kScreenW, kStatusH, kInk);
+  int line1 = inkTopIn(0, kStatusLine, kStatusScale);
+  drawPx(canvas, 4, line1, "HAPPY", kStatusScale, kPaper);
 
   const Rect &track = kHappyTrack;
   canvas.fillRect(track.x, track.y, track.w, track.h, kTrack);
@@ -668,23 +672,19 @@ void drawStatus(M5Canvas &canvas, const Character &who, int happiness, int month
   }
   char number[8];
   snprintf(number, sizeof(number), "%d", happiness);
-  int numX = track.x + track.w + 4;
-  drawPx(canvas, numX, textY, number, 1, kPaper);
+  drawPx(canvas, track.x + track.w + 4, line1, number, kStatusScale, kPaper);
 
-  int nameWidth = pxWidth(canvas, who.name, 1);
-  int nameX = kScreenW - 4 - nameWidth;
+  int nameX = kScreenW - 4 - pxWidth(canvas, who.name, kStatusScale);
+  drawPx(canvas, nameX, line1, who.name, kStatusScale, kName);
+
   char when[24];
   formatWhen(when, sizeof(when), month, day, hour, minute);
-  int whenX = nameX - 6 - pxWidth(canvas, when, 1);
-  if (whenX > numX + pxWidth(canvas, number, 1) + 2) {
-    drawPx(canvas, whenX, textY, when, 1, kPaper);
-  }
-  drawPx(canvas, nameX, textY, who.name, 1, kName);
+  drawPx(canvas, 4, inkTopIn(kStatusLine, kStatusLine, kStatusScale), when, kStatusScale, kPaper);
 }
 
-Rect statusWhenRect(const Character &who) {
-  int nameX = kScreenW - 4 - (int)strlen(who.name) * kGlyphPx;
-  return {nameX - 6 - kWhenMaxW, 0, kWhenMaxW + 6, kSceneTop};
+// The clock is the whole of line 2, at scale 2. A rect sized for 8px leaves it stale.
+Rect statusWhenRect(const Character &) {
+  return {4, kStatusLine, kWhenMaxW + kShadowPx, kStatusLine};
 }
 
 struct RockStrips {
@@ -1516,7 +1516,7 @@ void drawPop(M5Canvas &canvas, const Pop &pop) {
   canvas.print(text);
 }
 
-const Rect kUndoRect = {252, 24, 64, 36};
+const Rect kUndoRect = {252, kStatusH + 4, 64, 36};
 const int kUndoLineW = 36;
 const int kUndoLabelY = kUndoRect.y + kBtnSlice + 4;
 const int kUndoLineY = kUndoLabelY + kCapPx + 4;
@@ -1554,7 +1554,7 @@ void drawChip(M5Canvas &canvas, int theme, const Chip &chip) {
 // Energy's gauge sits at the scene's top left and reads like the status
 // bar's meter: a label, a bar, and the number. Its colors are a battery's,
 // apart from the meter's, whose green means happy.
-const Rect kEnergyRect = {4, kSceneTop + 4, 134, 14};
+const Rect kEnergyRect = {4, kStatusH + 4, 134, 14};
 const Rect kEnergyTrack = {kEnergyRect.x + 56, kEnergyRect.y + 3, 46, 8};
 const int kEnergyLow = 60;
 
@@ -2045,9 +2045,11 @@ bool clipInPlayfield(M5Canvas &canvas, const PlayScene &scene) {
   int32_t x, y, w, h;
   canvas.getClipRect(&x, &y, &w, &h);
   Rect clip = {x, y, w, h};
-  bool inScene = y >= kSceneTop && y + h <= kButtonY;
+  // The bar covers y 0..32, including the top of the scene. A clip in that
+  // band has to fall through and paint the bar again.
+  bool belowBar = y >= kStatusH && y + h <= kButtonY;
   bool underPanel = scene.overlay.kind != kOverlayNone && !rectEmpty(clipRect(clip, kPanelRect));
-  return inScene && !underPanel;
+  return belowBar && !underPanel;
 }
 
 // The newest attempts + sends climbs are today's. A skip is not a grade.
@@ -2129,8 +2131,6 @@ void drawPlay(M5Canvas &canvas, const PlayScene &scene) {
   if (clipInPlayfield(canvas, scene)) {
     return;
   }
-  const StatusBar &status = scene.status;
-  drawStatus(canvas, kCharacters[scene.who], status.happiness, status.month, status.day, status.hour, status.minute);
   const Overlay &panel = scene.overlay;
   if (panel.kind == kOverlayLog) {
     drawLogMenu(canvas, scene.who, panel.log);
@@ -2149,6 +2149,9 @@ void drawPlay(M5Canvas &canvas, const PlayScene &scene) {
   } else if (panel.kind == kOverlayGame) {
     drawGame(canvas, scene.who, panel.game);
   }
+  // After the sheet, so the clock line stays readable above it.
+  const StatusBar &status = scene.status;
+  drawStatus(canvas, kCharacters[scene.who], status.happiness, status.month, status.day, status.hour, status.minute);
   drawButtons(canvas, scene.who, scene.buttons.overlay, scene.buttons.pressed);
 }
 

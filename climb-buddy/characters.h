@@ -1,7 +1,8 @@
 #pragma once
 
 // The four climbers. Picture data is generated into generated/*_art.h.
-// Feet positions are in the 320x180 scene, under the 20px status bar.
+// Feet positions are in the 320x180 scene, which starts at y=20.
+// The painted status bar is 32px and covers the top of that scene.
 // A feet value is where the bottom of the 80x80 sprite sits.
 
 #include "anim.h"

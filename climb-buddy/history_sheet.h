@@ -1,12 +1,14 @@
 #pragma once
 
-// The history list and one session. Four rows show. The rest scroll.
+// The history list and one session. Two rows show. The rest scroll.
 
 #include "history.h"
 
-const int kHistRowH = 28;
-const int kHistRowPitch = 32;
-const int kHistVisible = 4;
+const int kHistRowH = 60;
+const int kHistRowPitch = 64;
+const int kHistVisible = 2;
+const int kHistRight = 280;
+const int kHistCountGap = 8;
 const int kHistSlots = kHistVisible + 1;
 const int kDetailPitch = 15;
 const int kDetailTop = 66;
@@ -92,13 +94,8 @@ void fillHistoryRow(HistoryLine &line, const History &h, int session) {
     line.now = false;
   }
   line.both = s.hardBoulder != kGradeUnset && s.hardRope != kGradeUnset;
-  if (line.both) {
-    snprintf(line.attempts, sizeof(line.attempts), "%dA", s.attempts);
-    snprintf(line.sends, sizeof(line.sends), "%dS", s.sends);
-  } else {
-    snprintf(line.attempts, sizeof(line.attempts), "%d ATT", s.attempts);
-    snprintf(line.sends, sizeof(line.sends), "%d SND", s.sends);
-  }
+  snprintf(line.attempts, sizeof(line.attempts), "%dA", s.attempts);
+  snprintf(line.sends, sizeof(line.sends), "%dS", s.sends);
   if (line.both) {
     char boulder[8], rope[8];
     boulderName(s.hardBoulder, boulder, sizeof(boulder));
@@ -268,11 +265,17 @@ void drawHistory(M5Canvas &canvas, int theme, const HistorySheet &sheet) {
     drawRockButton(canvas, theme, r.x, r.y, r.w, r.h, "", sheet.down == row);
     int faceY = r.y + kBtnSlice;
     int faceH = r.h - 2 * kBtnSlice;
-    drawLeftText(canvas, 40, faceY, faceH, line.date, 1, line.now ? kName : kPaper);
-    // Both grades need the short counts, or V17 and 5.15d run into the sends.
-    drawRightText(canvas, line.both ? 132 : 156, faceY, faceH, line.attempts, 1, kPaper);
-    drawRightText(canvas, line.both ? 172 : 220, faceY, faceH, line.sends, 1, kPaper);
-    drawRightText(canvas, 280, faceY, faceH, line.best, 1, kName);
+    const int scale = 2;
+    const int lineH = kGlyphPx * scale;
+    int top = faceY + (faceH - 2 * lineH) / 2;
+    uint16_t dateInk = line.now ? kName : kPaper;
+    drawLeftText(canvas, 40, top, lineH, line.date, scale, dateInk);
+    // Sends end at 280. Attempts end 8px before them. 255A and 255S beside
+    // SEP 30+ run 8px into the date. One layout.
+    int sendsW = pxWidth(canvas, line.sends, scale);
+    drawRightText(canvas, kHistRight - sendsW - kHistCountGap, top, lineH, line.attempts, scale, kPaper);
+    drawRightText(canvas, kHistRight, top, lineH, line.sends, scale, kPaper);
+    drawRightText(canvas, kHistRight, top + lineH, lineH, line.best, scale, kName);
   }
   if (historyScrollMax(sheet.rows) > 0) {
     drawScrollBar(canvas, theme, 291, 66, 120, sheet.scroll, historyScrollMax(sheet.rows), kHistVisible * kHistRowPitch, sheet.rows * kHistRowPitch);
