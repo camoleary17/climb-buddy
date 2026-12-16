@@ -1075,6 +1075,7 @@ void drawBackChip(M5Canvas &canvas, int theme, bool pressed);
 
 #include "grade_sheet.h"
 #include "history_sheet.h"
+#include "week.h"
 
 void drawBackChip(M5Canvas &canvas, int theme, bool pressed) {
   Rect r = backChipRect();
@@ -2052,6 +2053,53 @@ bool clipInPlayfield(M5Canvas &canvas, const PlayScene &scene) {
   return belowBar && !underPanel;
 }
 
+// One row above today's line, under the energy gauge and clear of the bezel.
+// "WEEK n/3" stays eight glyphs: a week has seven days and the target is one digit.
+const int kWeekRowY = kButtonY - 2 * kGlyphPx;
+const int kWeekTextX = 8;
+const int kWeekLabelChars = 8;
+const int kWeekMark = 6;
+const int kWeekMarkGap = 3;
+const int kWeekMarks = 7;
+
+int weekMarksX() {
+  return kWeekTextX + kWeekLabelChars * kGlyphPx + kShadowPx + 4;
+}
+
+Rect weekMarkRect(int day) {
+  int y = kWeekRowY + (kGlyphPx - kWeekMark) / 2;
+  return {weekMarksX() + day * (kWeekMark + kWeekMarkGap), y, kWeekMark, kWeekMark};
+}
+
+Rect weekRowRect() {
+  Rect last = weekMarkRect(kWeekMarks - 1);
+  return {kWeekTextX, kWeekRowY, last.x + last.w - kWeekTextX, kGlyphPx};
+}
+
+// pullRtc copies the RTC into these at most every 500ms, and the status bar
+// reads that copy. The week line uses it too. A fresh todayYmd() would move
+// on a clock jump before the bar does, and only the full redraw would show it.
+extern int clockYear;
+extern int clockMonth;
+extern int clockDay;
+
+int shownWeekYmd() {
+  return packYmd(clockYear, clockMonth, clockDay);
+}
+
+void drawWeekLine(M5Canvas &canvas) {
+  WeekClimb week = weekClimbCount(history, shownWeekYmd());
+  char line[12];
+  snprintf(line, sizeof(line), "WEEK %d/%d", week.count, kWeekClimbDays);
+  drawPx(canvas, kWeekTextX, kWeekRowY, line, 1, kPaper);
+  for (int day = 0; day < kWeekMarks; day++) {
+    Rect mark = weekMarkRect(day);
+    bool on = (week.days & (uint8_t)(1u << day)) != 0;
+    canvas.fillRect(mark.x, mark.y, mark.w, mark.h, on ? kName : kTrack);
+    canvas.drawRect(mark.x, mark.y, mark.w, mark.h, kPaper);
+  }
+}
+
 // The newest attempts + sends climbs are today's. A skip is not a grade.
 void formatTodayLine(char *buf, size_t n, int attempts, int sends, const History &h) {
   char grade[8] = "";
@@ -2125,6 +2173,9 @@ void drawPlay(M5Canvas &canvas, const PlayScene &scene) {
   if (scene.energy.on) {
     drawEnergyGauge(canvas, scene.energy);
   }
+  if (scene.overlay.kind == kOverlayNone) {
+    drawWeekLine(canvas);
+  }
   if (scene.overlay.kind == kOverlayNone && scene.todayLine[0]) {
     drawPx(canvas, 8, kButtonY - kGlyphPx, scene.todayLine, 1, kPaper);
   }
@@ -2182,9 +2233,10 @@ const int kPanelDamage = kMovedDamage + sizeof(kClockSteppers) / sizeof(kClockSt
 const int kButtonDamage = kMovedDamage;
 const int kEnergyDamage = 1 + 2 * kMovedDamage;
 const int kGameDamage = 1 + kRoundDamage;
+const int kWeekDamage = 1;
 const int kDamageCap = kBackdropDamage + kActorDamage + kAmbienceDamage + kShadowDamage + kDustDamage + kRainDamage
     + kHeartDamage + kConfettiDamage + kZzzDamage + kLampDamage + kCallDamage + kPopDamage + kChipDamage + kStatusDamage + kPanelDamage
-    + kButtonDamage + kEnergyDamage + kGameDamage + kGrowthDamage;
+    + kButtonDamage + kEnergyDamage + kGameDamage + kGrowthDamage + kWeekDamage;
 
 struct Damage {
   Rect rects[kDamageCap];
@@ -2393,6 +2445,8 @@ Rect todayLineRect(const char *text) {
   return {8, kButtonY - kGlyphPx, chars * kGlyphPx + kShadowPx, kGlyphPx};
 }
 
+void addWeekDamage(Damage &damage, const PlayScene &was, const PlayScene &now);
+
 void addPlayDamage(Damage &damage, const PlayScene &was, const PlayScene &now) {
   if (was.who != now.who) {
     addDamage(damage, kWholeScreen);
@@ -2480,6 +2534,19 @@ void addPlayDamage(Damage &damage, const PlayScene &was, const PlayScene &now) {
       addSceneDamage(damage, now, todayLineRect(now.todayLine));
     }
   }
+  addWeekDamage(damage, was, now);
+}
+
+// The row is not a PlayScene field. The date and the session starts are what
+// change the glyphs, and a sheet has to reveal the row again when it closes.
+void addWeekDamage(Damage &damage, const PlayScene &was, const PlayScene &now) {
+  WeekClimb week = weekClimbCount(history, shownWeekYmd());
+  int key = (week.count << 8) | week.days;
+  static int lastKey = -1;
+  if (lastKey != key || was.overlay.kind != now.overlay.kind) {
+    addSceneDamage(damage, now, weekRowRect());
+  }
+  lastKey = key;
 }
 
 void sceneDamage(const Scene &was, const Scene &now, Damage &damage) {
