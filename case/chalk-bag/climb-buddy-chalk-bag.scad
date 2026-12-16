@@ -7,7 +7,7 @@
  // Origin = Core2 center
 
 /* [Part] */
-part = "assembled"; // [assembled, assembled_side, front, back, usb_door, skin, print_plate, bag_only]
+part = "assembled"; // [assembled, assembled_with_skin, assembled_side, front, back, usb_door, skin, print_plate, bag_only]
 
 /* [Core2] */
 core_w = 54.0;
@@ -28,13 +28,13 @@ rim_h = 8;
 flat = 6;
 
 /* [Screen window on the front panel] */
-screen_w = 44.0;
-screen_h = 34.0;
-screen_r = 7.0;
+screen_w = 48.0;      // large, unmistakable opening
+screen_h = 38.0;
+screen_r = 6.0;
 screen_y = 3;
-lip_h = 1.8;
-lip_t = 3.2;
-panel_flat_r = 36;    // round flat on the front face for the window
+lip_h = 2.0;
+lip_t = 3.5;
+panel_flat_r = 40;    // round flat on the front face for the window
 
 /* [Ports] */
 usb_w = 10.5;
@@ -185,17 +185,19 @@ module mouth_bore() {
 }
 
 module screen_opening() {
-  translate([0, screen_y, case_front_z])
-    linear_extrude(height = 30, center = true)
+  // Hard through-cut along Z so the window cannot remain a blind pocket.
+  translate([0, screen_y, 0])
+    linear_extrude(height = 100, center = true)
       rounded_slot(screen_w, screen_h, screen_r);
 }
 
 module screen_lip() {
-  translate([0, screen_y, case_front_z - 2.0])
-    linear_extrude(height = lip_h + 3.8)
+  // Raised frame only; center is empty and stays empty after screen_opening.
+  translate([0, screen_y, case_front_z - 0.4])
+    linear_extrude(height = lip_h + 0.8)
       difference() {
         rounded_slot(screen_w + 2 * lip_t, screen_h + 2 * lip_t, screen_r + 1.2);
-        rounded_slot(screen_w - 0.2, screen_h - 0.2, screen_r);
+        rounded_slot(screen_w + 0.6, screen_h + 0.6, screen_r);
       }
 }
 
@@ -274,6 +276,17 @@ module cutouts_common() {
   rst_opening();
 }
 
+module window_sleeve() {
+  // Dark well around the tunnel so the opening reads as a hole, not a filled panel.
+  translate([0, screen_y, case_front_z - 4])
+    difference() {
+      linear_extrude(height = 8, center = true)
+        rounded_slot(screen_w + 3, screen_h + 3, screen_r + 1);
+      linear_extrude(height = 10, center = true)
+        rounded_slot(screen_w, screen_h, screen_r);
+    }
+}
+
 module front_shell() {
   difference() {
     union() {
@@ -282,14 +295,18 @@ module front_shell() {
         front_keep();
       }
       tongue();
-      screen_lip();
+      color("#2a2a2a") window_sleeve();
     }
     cutouts_common();
     bag_interior_void();
-    screen_opening();
     speaker_mesh();
     logo_recess();
     mouth_bore();
+    screen_opening();
+  }
+  difference() {
+    screen_lip();
+    screen_opening();
   }
 }
 
@@ -350,24 +367,29 @@ module colorway_skin() {
 }
 
 module preview_screen() {
-  color("#111111")
-    translate([0, screen_y, case_front_z - 0.4])
+  // Neon panel seated just behind the window opening — must be visible through the hole.
+  color("#041018")
+    translate([0, screen_y, case_front_z - 3.5])
+      cube([screen_w - 1, screen_h - 1, 1.2], center = true);
+  color("#00f0ff")
+    translate([0, screen_y, case_front_z - 2.7])
       linear_extrude(height = 1.0)
-        rounded_slot(screen_w - 1.2, screen_h - 1.2, screen_r - 0.8);
-  color("#4a90c8")
-    translate([0, screen_y, case_front_z + 0.25])
-      linear_extrude(height = 0.35)
-        rounded_slot(screen_w - 7, screen_h - 10, max(1, screen_r - 2));
+        rounded_slot(screen_w - 4, screen_h - 6, max(1, screen_r - 2));
 }
 
 module assembled() {
+  // No colorway skin here — it looked like a solid plate over the window.
   color("#cbb79a") front_shell();
   color("#b9a68c") back_shell();
   color("#8f8578")
     translate([cavity_w / 2 + wall + 4, usb_y, 0])
       rotate([0, 0, 90]) usb_door();
-  color("#ecd6da") colorway_skin();
   preview_screen();
+}
+
+module assembled_with_skin() {
+  assembled();
+  color("#ecd6da") colorway_skin();
 }
 
 module assembled_side() {
@@ -382,6 +404,7 @@ module print_plate() {
 }
 
 if (part == "assembled") assembled();
+else if (part == "assembled_with_skin") assembled_with_skin();
 else if (part == "assembled_side") assembled_side();
 else if (part == "front") front_shell();
 else if (part == "back") back_shell();
