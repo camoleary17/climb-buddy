@@ -31,6 +31,11 @@ int pickIndex = 0;
 Screen screen = Screen::Play;
 bool selectCanReturn = false;
 int overlay = kOverlayNone;
+// Which STATS page is up. The pet does not store it.
+int statsPage = 0;
+// Set only while reading the finger that just landed, so a later look at
+// where that finger still is does not flip the page again.
+bool statsPress = false;
 // Armed only while the session sheet is up. A power cut drops it.
 bool summaryConfirm = false;
 Held held = {};
@@ -208,7 +213,7 @@ StatsBoard currentStatsBoard() {
   int together = p.growth.bornYmd != 0 && p.progress.ymd != 0 ? daysBetween(p.growth.bornYmd, p.progress.ymd) + 1 : 1;
   const Stats &s = p.stats;
   return {p.growth.stage, p.growth.loggedDays, together < 1 ? 1 : together, s.totalAttempts + s.totalSends, s.totalSends,
-          s.streak, s.bestStreak, s.weekGain, s.bestWeek};
+          s.streak, s.bestStreak, s.weekGain, s.bestWeek, statsPage};
 }
 
 void remember() {
@@ -388,6 +393,7 @@ void logTile(LogTile tile) {
     openClock();
     return;
   } else if (tile == LogTile::Stats) {
+    statsPage = 0;
     overlay = kOverlayStats;
     return;
   } else if (tile == LogTile::Play) {
@@ -604,6 +610,8 @@ Held heldAt(int x, int y) {
       h.part = HeldPart::Back;
     } else if (overlay == kOverlayGame && game.over && inRect(chipTouchRect(againChipRect()), x, y)) {
       h.part = HeldPart::Again;
+    } else if (statsPress && overlay == kOverlayStats && inRect(statsPyramidRect(), x, y)) {
+      statsPage ^= 1;
     }
   } else if (y >= kButtonY) {
     BarButton button = buttonAt(x);
@@ -1298,7 +1306,9 @@ bool handleTouch(uint32_t now) {
   if (pressed) {
     Held was = held;
     ownerId = pressed->id;
+    statsPress = true;
     held = heldAt(pressed->x, pressed->y);
+    statsPress = false;
     dragScroll = false;
     dragX = pressed->x;
     dragY = pressed->y;
