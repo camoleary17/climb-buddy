@@ -2,7 +2,10 @@
 
 // The last 30 sessions, appended to the pet save. One blob, so a power cut
 // keeps the pet and the history together. A version 2 pet loads with an empty
-// history.
+// history. History version 1 stored each session in 8 bytes. Version 2 stores
+// 10, with a mark after the hardest rope grade. Version 1 unpacks with mark 0,
+// which is not a midnight minute. Any other history version drops the history
+// and leaves the pet alone.
 
 #include <string.h>
 
@@ -11,9 +14,15 @@
 
 const int kHistBytes = 640;
 const int kHistSessions = 30;
-const uint8_t kHistVersion = 1;
+const uint8_t kHistVersion1 = 1;
+const uint8_t kHistVersion = 2;
 const uint8_t kGradeUnset = 0xFF;
 const uint8_t kNoSession = 0xFF;
+// Bit 15 is an outdoor session. Bit 14 means bits 0-10 are the minute of the
+// day, 0 through 1439. Bits 11-13 stay 0. Minute 0 counts only when bit 14 is set.
+const uint16_t kHistOutdoor = 1u << 15;
+const uint16_t kHistMinuteValid = 1u << 14;
+const uint16_t kHistMinuteMask = 0x7FFu;
 
 struct HistSession {
   uint16_t start;
@@ -22,6 +31,7 @@ struct HistSession {
   uint8_t sends;
   uint8_t hardBoulder;
   uint8_t hardRope;
+  uint16_t mark;
   uint8_t kept;
   uint16_t from;
 };
@@ -52,7 +62,11 @@ inline void historyClear(History &h) {
 }
 
 inline int historyUsed(const History &h) {
-  return 6 + 8 * h.count + h.climbCount;
+  return 6 + 10 * h.count + h.climbCount;
+}
+
+inline uint16_t historyKeptMark(uint16_t mark) {
+  return (uint16_t)(mark & (kHistOutdoor | kHistMinuteValid | kHistMinuteMask));
 }
 
 inline void historyPack(const History &h, uint8_t *out) {
@@ -66,11 +80,12 @@ inline void historyPack(const History &h, uint8_t *out) {
   int at = 6;
   for (int i = 0; i < h.count; i++) {
     const HistSession &s = h.sessions[i];
-    if (at + 8 + s.kept > kHistBytes) {
+    if (at + 10 + s.kept > kHistBytes) {
       out[4] = (uint8_t)i;
       out[5] = kNoSession;
       return;
     }
+    uint16_t mark = historyKeptMark(s.mark);
     out[at++] = (uint8_t)s.start;
     out[at++] = (uint8_t)(s.start >> 8);
     out[at++] = s.extra;
@@ -79,6 +94,8 @@ inline void historyPack(const History &h, uint8_t *out) {
     out[at++] = s.kept;
     out[at++] = s.hardBoulder;
     out[at++] = s.hardRope;
+    out[at++] = (uint8_t)mark;
+    out[at++] = (uint8_t)(mark >> 8);
     if (s.kept) {
       memcpy(out + at, h.climbs + s.from, s.kept);
       at += s.kept;
@@ -88,9 +105,10 @@ inline void historyPack(const History &h, uint8_t *out) {
 
 inline void historyUnpack(History &h, const uint8_t *in) {
   historyClear(h);
-  if (in[0] != kHistVersion) {
+  if (in[0] != kHistVersion1 && in[0] != kHistVersion) {
     return;
   }
+  const int record = in[0] == kHistVersion1 ? 8 : 10;
   h.rope = in[1] ? 1 : 0;
   h.lastBoulder = in[2];
   h.lastRope = in[3];
@@ -103,7 +121,7 @@ inline void historyUnpack(History &h, const uint8_t *in) {
   int at = 6;
   int pool = 0;
   for (int i = 0; i < count; i++) {
-    if (at + 8 > kHistBytes) {
+    if (at + record > kHistBytes) {
       historyClear(h);
       return;
     }
@@ -115,7 +133,8 @@ inline void historyUnpack(History &h, const uint8_t *in) {
     s.kept = in[at + 5];
     s.hardBoulder = in[at + 6];
     s.hardRope = in[at + 7];
-    at += 8;
+    s.mark = record == 10 ? historyKeptMark((uint16_t)(in[at + 8] | (in[at + 9] << 8))) : 0;
+    at += record;
     if (at + s.kept > kHistBytes) {
       historyClear(h);
       return;
@@ -225,8 +244,8 @@ inline void historyAdd(History &h, bool send, bool rope, int index, int today) {
     if (h.count >= kHistSessions) {
       historyDropOldest(h);
     }
-    historyMakeRoom(h, 9);
-    if (h.count >= kHistSessions || historyUsed(h) + 8 > kHistBytes) {
+    historyMakeRoom(h, 11);
+    if (h.count >= kHistSessions || historyUsed(h) + 10 > kHistBytes) {
       return;
     }
     h.open = h.count;
@@ -235,6 +254,7 @@ inline void historyAdd(History &h, bool send, bool rope, int index, int today) {
     born.start = today == 0 ? 0 : (uint16_t)daysSince2020(today);
     born.hardBoulder = kGradeUnset;
     born.hardRope = kGradeUnset;
+    born.mark = 0;
     born.from = (uint16_t)h.climbCount;
   }
   historyNoteDay(h, today);
