@@ -50,7 +50,7 @@ Inspiration silhouette: Prana Originals chalk bag (round body, cinch top, loop).
 
 Core2 body is documented as **54 × 54 × 16.5 mm**. This model uses **0.55 mm** clearance all around (`clearance` in the `.scad`).
 
-Outer shape is a revolved chalk-bag pouch (~116 mm wide × ~142 mm tall) with a circular rim, cinch throat, front panel bulge, and belt loops — modeled after a classic round chalk bag (see `reference/prana-originals-chalk-bag.jpg`). The Core2 sits inside; only a small rounded screen window shows on the front panel.
+Outer shape is a squat chalk-bag pouch (~116 mm wide × ~105 mm tall) with a wide circular mouth, rim, cinch liner, and belt loops — modeled after a classic round chalk bag (see `reference/prana-originals-chalk-bag.jpg`). The Core2 screen faces out through a rounded window on the front panel (same place a chalk-bag logo patch sits).
 
 
 After the first print:
