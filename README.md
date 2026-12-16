@@ -121,7 +121,7 @@ Every button darkens under your finger and acts when you lift. Slide off before 
   **N ATT M SEND** on the title line shows today's attempts and sends, and it turns gold when today's happiness hits the cap of 100.
   **SESSION** shows this session's counts. Tap **END SESSION**, then **CONFIRM**, to start those counts over. **BACK** leaves the counts as they are. Under the tiles: **CLIMBER**, **CLOCK**, **STATS**, and **PLAY**. **HISTORY** is the wide tile under them. Drag the sheet to bring it up.
 - Tap the climber to pet them. They hop, two hearts float up, and the numbers stay where they are.
-- Hold the play screen for about half a second to open the cave again. **BACK** there keeps the current climber.
+- Hold the play screen for about a second and a half to open the cave again. **BACK** there keeps the current climber.
 - For 15 seconds after a log, **UNDO** sits at the top right. Tap it to take that log back, grade included.
 
 Logging can add at most 100 happiness in a day, and the meter stops at 100. A day with nothing logged costs 10, at midnight if the board is on, or at the next boot if it is off. A new pet starts at 50. Those numbers live in `climb-buddy/rewards.h`.

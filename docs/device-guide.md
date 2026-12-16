@@ -79,7 +79,7 @@ To see the trace in the simulator, run `python3 tools/sim/bench.py --defs=-DCLIM
 
 ## How to use this version
 
-The first time you turn the board on, it opens a cave with the four climbers. Tap one to read a short note, then **CONFIRM**. **BACK** on that note returns to the cave. If the clock has never been set, that screen comes next, in the climber's own rock frame. A later boot skips whichever of those steps is already saved. Hold the play screen for about half a second, or tap **CLIMBER** on the log sheet, to open the cave again. A small **BACK** on that cave returns to play and keeps the current climber. Confirming a different climber keeps happiness and the day's counts and goes straight back to play, without asking for the time again. Once the pet has grown, every climber in the cave and on its note wears its own gear for the pet's stage, described further down.
+The first time you turn the board on, it opens a cave with the four climbers. Tap one to read a short note, then **CONFIRM**. **BACK** on that note returns to the cave. If the clock has never been set, that screen comes next, in the climber's own rock frame. A later boot skips whichever of those steps is already saved. Hold the play screen for about a second and a half, or tap **CLIMBER** on the log sheet, to open the cave again. A small **BACK** on that cave returns to play and keeps the current climber. Confirming a different climber keeps happiness and the day's counts and goes straight back to play, without asking for the time again. Once the pet has grown, every climber in the cave and on its note wears its own gear for the pet's stage, described further down.
 
 All four climbers share one pet. Switching climbers keeps its happiness, energy, today's counts, session counts, stage, and record, and the new climber wears its own gear for the stage. A new pet starts at 50.
 
@@ -104,7 +104,7 @@ The three circles printed on the bezel below the screen work as ATTEMPT, LOG, an
 - Every log floats the points it actually earned up from above the climber, and only those count toward TODAY. A send shows a big **+10**. When the daily cap or a full meter leaves nothing to earn, it shows **MAX**.
 - For 15 seconds after a log, an **UNDO** chip sits at the top right of the scene, with a gold line that drains. Tap it to take the log back. Happiness, today's progress, the session counts, and the grade entry return to what they were, the climber stops, and **UNDONE** floats up. Only the last log can be undone. Opening the log sheet, the summary, the clock, or the cave ends the chance, and so does midnight.
 - Tap the climber to pet it. It hops, two hearts float up, and no numbers change. Taps elsewhere in the scene do nothing.
-- With no sheet open, press and hold anywhere on the screen for about half a second to open the cave and pick a different climber. A hold does not also press the button under your finger. **BACK** on the cave returns to play. Confirming goes back to play.
+- With no sheet open, press and hold anywhere on the screen for about a second and a half to open the cave and pick a different climber. A hold does not also press the button under your finger. **BACK** on the cave returns to play. Confirming goes back to play.
 
 Logging can add at most 100 happiness in one day, and the meter never goes past 100. If a day ends with nothing logged, happiness drops by 10, at midnight if the board is on or at the next boot if it is off. Those two numbers live in `rewards.h`.
 
