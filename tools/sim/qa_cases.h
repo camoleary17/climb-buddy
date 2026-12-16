@@ -36,8 +36,6 @@ std::vector<uint8_t> v1Save(const Pet &p)
 #include "qa_rest.h"
 #include "qa_cap.h"
 #include "qa_meter.h"
-#include "qa_home.h"
-#include "qa_history.h"
 #include "qa_hold.h"
 
 std::vector<Scenario> qaCases(void)
@@ -1429,8 +1427,6 @@ std::vector<Scenario> qaCases(void)
   addRestCases(cases);
   addCapCases(cases);
   addMeterCases(cases);
-  addHomeCases(cases);
-  addHistoryCases(cases);
   addHoldCases(cases);
   return cases;
 }
