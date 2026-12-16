@@ -228,4 +228,4 @@ python3 tools/eval/ab.py --seed 7 --packet /tmp/packet --key /tmp/key.json --a-s
 
 ## Roadmap
 
-- A 3D-printed case shaped like a climbing hold.
+- A 3D-printed chalk-bag case for the Core2 — see `case/chalk-bag/`.
