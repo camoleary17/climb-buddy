@@ -47,6 +47,9 @@ std::vector<uint8_t> v1Save(const Pet &p)
 #if __has_include("qa_week.h")
 #include "qa_week.h"
 #endif
+#if __has_include("qa_battery.h")
+#include "qa_battery.h"
+#endif
 #if __has_include("qa_pyramid.h")
 #include "qa_pyramid.h"
 #endif
@@ -1448,6 +1451,9 @@ std::vector<Scenario> qaCases(void)
 #endif
 #if __has_include("qa_week.h")
   addWeekCases(cases);
+#endif
+#if __has_include("qa_battery.h")
+  addBatteryCases(cases);
 #endif
 #if __has_include("qa_pyramid.h")
   addPyramidCases(cases);

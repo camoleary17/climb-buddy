@@ -405,6 +405,16 @@ namespace sim
 
     // Without a timer and without touch wakeup only a reboot ends it, as on the board.
     void lightSleep(std::uint64_t micro_seconds = sleep_no_timer, bool touch_wakeup = true) { sim::lightSleep(micro_seconds, touch_wakeup); }
+    // 0 to 100, as M5.Power.getBatteryLevel() reports on a Core2. The cases
+    // store a level here. The sketch does not turn millivolts into a percent.
+    int battery = 100;
+    int getBatteryLevel(void) const { return battery; }
+    void setBattery(int level)
+    {
+      if (level < 0) { level = 0; }
+      if (level > 100) { level = 100; }
+      battery = level;
+    }
     // Level 0 stops the motor. Otherwise it runs on the AXP192's LDO3 at
     // 480 + 12 * level mV, held between 1800 and 3300 mV.
     bool setVibration(uint8_t level)

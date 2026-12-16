@@ -276,7 +276,7 @@ namespace sim
     exit(2);
   }
 
-  enum class Op { Wait, Tap, Hold, Slide, Rest, Lift, Nudge, Label, Shot, ExpectText, ExpectNoText, ExpectDimmedText, ExpectNvs, ExpectStored, ExpectPixel, ExpectColorIn, ExpectNoColorIn, Reboot, SetRtc, DrainClockBattery, StallAcrossWrap, StallBeforeLastNote, RtcTurnsAtSleepIn, WaitForSleepTimer, Store, EraseStored, CutPower, CutPowerAfterClockWrite, Tilt, ImuReads, ExpectTone, ExpectToneCut, ExpectBuzz, ExpectBacklight, ExpectAsleep, TapLabel };
+  enum class Op { Wait, Tap, Hold, Slide, Rest, Lift, Nudge, Label, Shot, ExpectText, ExpectNoText, ExpectDimmedText, ExpectNvs, ExpectStored, ExpectPixel, ExpectColorIn, ExpectNoColorIn, Reboot, SetRtc, SetBattery, DrainClockBattery, StallAcrossWrap, StallBeforeLastNote, RtcTurnsAtSleepIn, WaitForSleepTimer, Store, EraseStored, CutPower, CutPowerAfterClockWrite, Tilt, ImuReads, ExpectTone, ExpectToneCut, ExpectBuzz, ExpectBacklight, ExpectAsleep, TapLabel };
 
   struct Action
   {
@@ -361,6 +361,8 @@ namespace sim
   Action expectNoColorIn(int x, int y, int w, int h, int r, int g, int b) { return {Op::ExpectNoColorIn, 0, nullptr, nullptr, {x, y, w, h, r, g, b}}; }
   Action reboot(void) { return {Op::Reboot, 0, nullptr}; }
   Action setRtc(int year, int month, int day, int hour, int minute) { return {Op::SetRtc, 0, nullptr, nullptr, {year, month, day, hour, minute}}; }
+  // Sets M5.Power.getBatteryLevel(), 0 to 100. The mark reads that getter.
+  Action setBattery(int level) { return {Op::SetBattery, 0, nullptr, nullptr, {level}}; }
   // The RTC's backup supply dropped, so it raises its voltage-low flag until the time is written.
   Action drainClockBattery(void) { return {Op::DrainClockBattery, 0, nullptr}; }
   // Runs until a frame is due in the last 33 ms before millis() wraps, then
@@ -2193,6 +2195,7 @@ int main(int argc, char **argv)
     case Op::Shot: rec.shot(s.arg); break;
 #ifdef SIM_QA
     case Op::SetRtc: qa::setRtc(rec, s); break;
+    case Op::SetBattery: M5.Power.setBattery(s.n[0]); break;
     case Op::Tilt: qa::tilt(s); break;
     case Op::ImuReads:
       for (int axis = 0; axis < 3; ++axis) { M5.Imu.accel[axis] = s.n[axis] / 1000.0f; }
@@ -2243,6 +2246,7 @@ int main(int argc, char **argv)
       rec.sleptThrough((long long)(M5.Rtc.now() - was));
       break;
     }
+    case Op::SetBattery: M5.Power.setBattery(s.n[0]); break;
     default: break;
 #endif
     }
