@@ -1,82 +1,89 @@
 # Climb Buddy chalk-bag case
 
-3D-printed case for the M5Stack Core2, shaped like a slightly oversized chalk bag.
+A chalk-bag case for the M5Stack Core2. The model is built in Blender. The `.stl` files in `exports/` open in a slicer (PrusaSlicer, Bambu Studio, OrcaSlicer, Cura, or whatever your printer uses).
 
-## Design brief (locked)
+The shape reference is the prAna Originals chalk bag. The photos in `reference/` are the silhouette: a round soft pouch, a gathered neck, a short cuff, and a bottom flat enough to sit.
 
-| Decision | Choice |
-| --- | --- |
-| Shape | Roundish chalk bag, flat bottom for desks |
-| Size | Cute / conversation-starting; still handheld |
-| Carry | Carabiner loop |
-| Durability | Gym chalk, sweat, mat drops |
-| Screen | Raised protective lip |
-| Bezel buttons | Covered (use on-screen UI) |
-| Power / RST | Reachable with case closed |
-| USB-C | Hinged door / flap |
-| Assembly | Snap-fit two-piece; removable but semi-permanent |
-| Battery / SD | Stock Core2 battery; no SD access |
-| Sound | Mesh holes |
-| Finish | Smooth; small brand mark; neutral pastels |
-| Skins | Removable colorway faceplate |
-| Brand mark | Pixel buddy peeking from a chalk-bag cinch |
-| Goal | Gift-ready; share STLs with friends |
+- `reference/prana-front-pink.jpg`
+- `reference/prana-side-pink.jpg`
+- `reference/prana-front-mustard.jpg`
+- `reference/prana-worn.jpg`
+- `reference/prana-originals-chalk-bag.jpg` is the product page the earlier link pointed at.
 
-Inspiration silhouette: Prana Originals chalk bag (round body, cinch top, loop).
+## What was decided
+
+These are the answers from the case design questions. Nothing else is locked.
+
+1. It lives with a chalk bag, a larger chalk bag or bucket, on a harness, or on a desk or workout area at home.
+2. It has to survive chalk, sweat, and drops onto mats.
+3. Carabiner through a loop.
+4. Small enough to hold, big enough that it does not get lost at the gym or at home.
+5. A slightly larger cute chalk bag, with a little extra bulk so it starts a conversation.
+6. Roundish classic chalk bag, with a slightly flattened bottom so it sits on a desk or table. Shape reference: the prAna Originals chalk bag.
+7. The opening can be a real hinge for charging or any other port that needs to be reached.
+8. Slightly smooth, with a possible small brand mark. There was no logo yet.
+9. Three logo ideas, Tamagotchi-style. The one to start with is **2, pixel buddy in a bag**: a tiny face peeking from a chalk-bag cinch.
+10. Neutral pastels. First prints can be whatever filament is around.
+11. Protective raised lip over the screen.
+12. The three bezel buttons can be covered.
+13. No grip preference for handedness.
+14. Mesh holes for the speaker.
+15. Power and reset have to be reachable with the case closed.
+16. USB-C covered by a flap or a hinge gate.
+17. Semi-permanent once it is assembled, but easy to take apart.
+18. Stock Core2 battery only.
+19. No SD slot for now.
+20. No printer preference.
+21. Snap-fit, two pieces.
+22. No calipers yet.
+23. Whatever file friends with printers can open most easily. That is the STL.
+24. Finish-ready to gift.
+25. Colorway skins, yes.
+26. Flat bottom, and a flat on the back, so it sits on a desk.
+27. Carabiner noted with the parts.
+28. The prAna photo and link are the shape reference.
 
 ## Parts
 
 | File | What it is |
 | --- | --- |
-| `exports/front.stl` | Screen half with lip, mesh, logo recess, USB door seat |
-| `exports/back.stl` | Back half with carabiner loop and snap sockets |
-| `exports/usb-door.stl` | Hinged USB-C gate |
-| `exports/colorway-skin.stl` | Snap-on pastel faceplate around the screen |
-| `climb-buddy-chalk-bag.scad` | Parametric source — edit clearances here |
+| `build_case.py` | Rebuilds the model in Blender |
+| `climb-buddy-chalk-bag.blend` | The model, open this to keep sculpting |
+| `exports/front.stl` | Front half, with the lip, speaker mesh, power hole, reset hole, and USB hinge |
+| `exports/back.stl` | Back half, with the flat bottom and carabiner loop |
+| `exports/usb-door.stl` | Hinged cover for the USB-C port |
+| `exports/colorway-skin.stl` | Separate frame around the screen, for a second filament |
 
-## Print settings (starting point)
+The cinch stays the rim of the bag. The hinge from the answers is the USB gate, not a lid on the mouth.
 
-- **Material:** PETG preferred for gym drops; PLA is fine for a desk gift prototype.
-- **Layer height:** 0.2 mm
-- **Perimeters:** 3+
-- **Infill:** 25–35%
-- **Supports:** Usually none if printed as exported; add supports under the carabiner loop if your slicer flags it.
-- **Orientation:**
-  - Front: screen face up (lip pointing up)
-  - Back: outer back down, loop up
-  - USB door / skin: flat face down
+The loop is for clipping the case onto a bag. It is not a climbing anchor and it will not hold a fall.
 
-## Fit notes (no calipers yet)
+## Rebuild
 
-Core2 body is documented as **54 × 54 × 16.5 mm**. This model uses **0.55 mm** clearance all around (`clearance` in the `.scad`).
+```bash
+blender --background --python case/chalk-bag/build_case.py
+```
 
-Outer shape is a squat chalk-bag pouch (~116 mm wide × ~105 mm tall) with a wide circular mouth, rim, cinch liner, and belt loops — modeled after a classic round chalk bag (see `reference/prana-originals-chalk-bag.jpg`). The Core2 screen faces out through a rounded window on the front panel (same place a chalk-bag logo patch sits).
+That rewrites the blend file, the STLs, and the previews.
 
+## Print
 
-After the first print:
+No filament was chosen. PLA is fine for a first gift print. PETG takes chalk and mat drops better.
 
-1. If the board is tight, raise `clearance` by 0.1 and re-export.
-2. If it rattles, lower `clearance` by 0.1.
-3. If snaps are too stiff/loose, tweak `snap_clearance`.
-4. If USB / power / RST miss the openings, nudge `usb_y`, `power_y`, or `rst_x`.
+- Layer height 0.2 mm
+- 3 perimeters
+- 25% infill or more
+- Front: seam face down on the bed, screen facing up
+- Back: flat bottom down. The loop up top may want support
+- USB door and skin: flat face down
+- Hinge pin: a short piece of 1.75 mm filament through the knuckles
+
+The board pocket is the Core2 body, 54 × 54 × 16.5 mm, with 0.5 mm of room on each side. There are no calipers yet, so the first print is the fit check. If the board is tight or loose, say so and the pocket changes in `build_case.py`.
 
 ## Assembly
 
-1. Seat the Core2 in the **front** half — screen through the lipped window, USB toward the door.
-2. Snap the **back** half on until the seam seats.
-3. Drop a short filament stub (~1.75 mm) or a 1.75 mm pin through the USB door knuckles to hinge it.
-4. Optional: clip on a **colorway skin** in a second pastel filament.
-5. Clip a carabiner through the top loop. Suggested: small aluminum biners in the 3–5 kN accessory range (ornamental load only — this loop is not climbing gear).
-
-## Sharing
-
-Friends only need the files in `exports/`. Send the `.scad` too if they want to tweak fit.
-
-To rebuild STLs after edits:
-
-```bash
-openscad -o case/chalk-bag/exports/front.stl -D 'part="front"' case/chalk-bag/climb-buddy-chalk-bag.scad
-openscad -o case/chalk-bag/exports/back.stl -D 'part="back"' case/chalk-bag/climb-buddy-chalk-bag.scad
-openscad -o case/chalk-bag/exports/usb-door.stl -D 'part="usb_door"' case/chalk-bag/climb-buddy-chalk-bag.scad
-openscad -o case/chalk-bag/exports/colorway-skin.stl -D 'part="skin"' case/chalk-bag/climb-buddy-chalk-bag.scad
-```
+1. Set the Core2 in the front half. Screen through the lip, USB toward the door, buttons covered.
+2. Snap the back half on until the seam sits down.
+3. Pin the USB door with a filament stub.
+4. Clip the colorway skin over the lip if you printed one.
+5. Clip a small carabiner through the loop.
