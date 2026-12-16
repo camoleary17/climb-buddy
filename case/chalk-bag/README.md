@@ -82,7 +82,7 @@ The board pocket is the Core2 body, 54 × 54 × 16.5 mm, with 0.5 mm of room on 
 
 ## Assembly
 
-1. Set the Core2 in the front half. Screen through the lip, USB toward the door, buttons covered.
+1. Set the Core2 in the front half, screen through the lip, buttons covered. Facing the screen, the USB door is on the left and the speaker mesh is on the right, same as the board standing upright.
 2. Snap the back half on until the seam sits down.
 3. Pin the USB door with a filament stub.
 4. Clip the colorway skin over the lip if you printed one.

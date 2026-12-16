@@ -38,29 +38,42 @@ SCREEN_R = 3.2
 LIP = 1.8
 LIP_T = 3.0
 
-# Device sits in the middle of the round belly. Window is shifted up so the
+# Device sits in the chubby part of the pouch. Window is shifted up so the
 # bezel buttons stay covered.
-DEVICE_Z = 64.0
+DEVICE_Z = 50.0
 SCREEN_Z = DEVICE_Z + 6.5
 
-# Screen patch. Only the glass is pulled flat. The rest of the pouch stays round.
-PAD_FRONT_Y = 54.0
+# Screen patch. Only the glass is pulled flat.
+PAD_FRONT_Y = 40.0
 WALL = 2.6
-BAG_TOP = 130.0
 
 CAVITY_FRONT_Y = PAD_FRONT_Y - WALL
 CAVITY_BACK_Y = CAVITY_FRONT_Y - CAVITY_D
 # Equator split. The cuff and the bottom are shared instead of a tab on the rim.
 SEAM_Y = 0.0
 
-# Round pouch, then a short gathered cuff. Radii are half width (x) and half
-# depth (y). The photos in reference/ are the silhouette.
-CENTER_Z = 64.0
-BELLY_RX, BELLY_RY = 70.0, 66.0
-NECK_RX, NECK_RY = 38.0, 33.0
-CUFF_RX, CUFF_RY = 40.0, 34.5
-GATHER_Z = 106.0
-CUFF_Z = 120.0
+# Facing the screen, image left is world +X. An upright Core2 has USB on the
+# left and the speaker on the right, so USB is +X and the speaker is -X.
+USB_SIGN = 1.0
+
+# Round body, like the prAna bag, with a short gathered collar on top.
+# Radii are half width (x) and half depth (y). The belly stays full across
+# the whole Core2 so the square does not show through the silhouette.
+BELLY_RY = 50.0
+# Just past an ellipse, so the body stays round in three-quarter view.
+POUCH_N = 2.25
+BAG_TOP = 106.0
+# (z, radius_x, radius_y). One arc: round bottom, full belly, short collar.
+POUCH_KEYS = [
+    (0.0, 32.0, 24.0),
+    (16.0, 48.0, 42.0),
+    (34.0, 56.0, 49.0),
+    (56.0, 57.0, 50.0),
+    (78.0, 54.0, 47.0),
+    (90.0, 42.0, 36.0),
+    (98.0, 35.0, 30.0),
+    (BAG_TOP, 38.0, 33.0),
+]
 
 
 def smoother(t):
@@ -72,39 +85,62 @@ def lerp(a, b, t):
     return a + (b - a) * t
 
 
-def _sphere(z, radius):
-    value = radius * radius - (z - CENTER_Z) ** 2
-    return math.sqrt(value) if value > 0.0 else 0.0
-
-
 def bag_radii(z):
-    """Outside of the pouch at height z. Ball, then cinch, then a short cuff."""
-    if z <= GATHER_Z:
-        return _sphere(z, BELLY_RX), _sphere(z, BELLY_RY)
-    if z <= CUFF_Z:
-        t = smoother((z - GATHER_Z) / (CUFF_Z - GATHER_Z))
-        dip = math.sin(t * math.pi) * 0.8
-        return (
-            lerp(_sphere(GATHER_Z, BELLY_RX), CUFF_RX, t) - dip,
-            lerp(_sphere(GATHER_Z, BELLY_RY), CUFF_RY, t) - dip,
-        )
-    if z <= 128.0:
-        return CUFF_RX, CUFF_RY
-    t = smoother((z - 128.0) / (BAG_TOP - 128.0))
-    return lerp(CUFF_RX, CUFF_RX - 1.2, t), lerp(CUFF_RY, CUFF_RY - 1.0, t)
+    """Outside of the pouch. One smooth curve, so the shell is not ribbed."""
+    keys = POUCH_KEYS
+    if z <= keys[0][0]:
+        return keys[0][1], keys[0][2]
+    if z >= keys[-1][0]:
+        return keys[-1][1], keys[-1][2]
+    for i in range(len(keys) - 1):
+        if keys[i][0] <= z <= keys[i + 1][0]:
+            i0 = max(0, i - 1)
+            i1 = i
+            i2 = i + 1
+            i3 = min(len(keys) - 1, i + 2)
+            span = keys[i2][0] - keys[i1][0]
+            t = 0.0 if span <= 0 else (z - keys[i1][0]) / span
+
+            def component(k):
+                a, b, c, d = keys[i0][k], keys[i1][k], keys[i2][k], keys[i3][k]
+                return 0.5 * (
+                    (2.0 * b)
+                    + (-a + c) * t
+                    + (2.0 * a - 5.0 * b + 4.0 * c - d) * t * t
+                    + (-a + 3.0 * b - 3.0 * c + d) * t * t * t
+                )
+
+            return max(component(1), 4.0), max(component(2), 4.0)
+    return keys[-1][1], keys[-1][2]
 
 
 def void_radii(z):
-    """Inside of the pouch. Open through the cuff. Wall stays thick enough to print."""
+    """Inside of the pouch. Open through the cuff."""
     if z <= 5.0:
-        return 16.0, 10.0
-    if z >= CUFF_Z:
-        return 28.0, 24.0
+        return 14.0, 10.0
     rx, ry = bag_radii(z)
-    if z >= GATHER_Z - 6.0:
-        t = smoother((z - (GATHER_Z - 6.0)) / (CUFF_Z - (GATHER_Z - 6.0)))
-        return lerp(max(rx - 6.5, 16.0), 28.0, t), lerp(max(ry - 6.5, 12.0), 24.0, t)
-    return max(rx - 6.5, 16.0), max(ry - 6.5, 12.0)
+    mouth = BAG_TOP - 8.0
+    gather = BAG_TOP - 18.0
+    if z >= mouth:
+        return 22.0, 19.0
+    if z >= gather:
+        t = smoother((z - gather) / (mouth - gather))
+        return (
+            lerp(max(rx - 5.2, 16.0), 22.0, t),
+            lerp(max(ry - 5.2, 14.0), 19.0, t),
+        )
+    return max(rx - 5.2, 14.0), max(ry - 5.2, 12.0)
+
+
+def pouch_xy(rx, ry, angle):
+    """Soft superellipse. n=2 is a plain ellipse; a bit higher is a sewn panel."""
+    c = math.cos(angle)
+    s = math.sin(angle)
+    power = 2.0 / POUCH_N
+    return (
+        rx * math.copysign(abs(c) ** power, c),
+        ry * math.copysign(abs(s) ** power, s),
+    )
 
 
 def sample_profile(fn, z0, z1, step):
@@ -124,11 +160,11 @@ def report_fit():
     half = CAVITY_W / 2.0
     for z in (DEVICE_Z - CORE / 2.0, DEVICE_Z, DEVICE_Z + CORE / 2.0):
         rx, ry = bag_radii(z)
-        ratio = (half / rx) ** 2
-        if ratio >= 1.0:
+        ax = abs(half) / rx
+        if ax >= 1.0:
             print(f"fit z={z:.1f} OUTSIDE width")
             continue
-        y = ry * math.sqrt(1.0 - ratio)
+        y = ry * (1.0 - ax ** POUCH_N) ** (1.0 / POUCH_N)
         print(
             f"fit z={z:.1f} surface_y={y:.1f} "
             f"past_cavity={y - CAVITY_FRONT_Y:.1f} side_margin={rx - half:.1f}"
@@ -167,7 +203,8 @@ def ellipse_solid(name, samples, cap_bottom=True, cap_top=True):
         ring = []
         for i in range(SEGMENTS):
             a = 2.0 * math.pi * i / SEGMENTS
-            ring.append(bm.verts.new((rx * math.cos(a), ry * math.sin(a), z)))
+            x, y = pouch_xy(rx, ry, a)
+            ring.append(bm.verts.new((x, y, z)))
         rings.append(ring)
     for i in range(len(rings) - 1):
         for j in range(SEGMENTS):
@@ -469,9 +506,9 @@ def pixel_mark():
         "1000001",
         "0111110",
     ]
-    pix = 2.15
+    pix = 2.05
     bm = bmesh.new()
-    z0 = 108.0
+    z0 = 88.0
     x0 = -3.5 * pix
     for r, row in enumerate(rows):
         for c, ch in enumerate(row):
@@ -489,7 +526,7 @@ def pixel_mark():
 
 
 def speaker_cutter():
-    """Mesh over the Core2's right side, where the M5 speaker grille is."""
+    """Mesh on the Core2's right side. Facing the screen, that is world -X."""
     parts = []
     for row in range(4):
         for col in range(6):
@@ -497,9 +534,9 @@ def speaker_cutter():
                 cylinder(
                     f"Spk_{row}_{col}",
                     radius=0.85,
-                    depth=70.0,
+                    depth=80.0,
                     loc=(
-                        55.0,
+                        -USB_SIGN * 28.0,
                         CAVITY_FRONT_Y - 6.0 + (row - 1.5) * 3.0,
                         DEVICE_Z + 4.0 + (col - 2.5) * 3.0,
                     ),
@@ -534,7 +571,7 @@ def flatten_patch(obj):
     bm = bmesh.new()
     bm.from_mesh(obj.data)
     # Large enough that the whole screen, corners included, lands on the plane.
-    rx, rz = 44.0, 34.0
+    rx, rz = 32.0, 24.0
     for v in bm.verts:
         if v.co.y < PAD_FRONT_Y - 2.0:
             continue
@@ -551,12 +588,12 @@ def flatten_back(obj):
     """Shave a few millimetres off the mid-back. Deeper than that opens a hole."""
     bm = bmesh.new()
     bm.from_mesh(obj.data)
-    plane = -(BELLY_RY - 3.2)
-    rx, rz = 26.0, 30.0
+    plane = -(BELLY_RY - 2.6)
+    rx, rz = 22.0, 24.0
     for v in bm.verts:
-        if v.co.z < 36.0 or v.co.z > 96.0 or v.co.y > plane:
+        if v.co.z < 28.0 or v.co.z > 82.0 or v.co.y > plane:
             continue
-        t = _feather(math.hypot(v.co.x / rx, (v.co.z - CENTER_Z) / rz))
+        t = _feather(math.hypot(v.co.x / rx, (v.co.z - DEVICE_Z) / rz))
         if t is None:
             continue
         v.co.y = v.co.y * (1.0 - t) + plane * t
@@ -574,12 +611,13 @@ def build_shell():
     report(bag, "flat patch")
 
     # Loop sits on the back of the cuff, clear of the front/back seam.
+    _cuff_rx, cuff_ry = bag_radii(BAG_TOP - 4.0)
     loop = bpy.ops.mesh.primitive_torus_add(
-        major_radius=7.2,
-        minor_radius=2.3,
+        major_radius=6.0,
+        minor_radius=2.0,
         major_segments=48,
         minor_segments=16,
-        location=(0.0, -(CUFF_RY + 2.0), 122.0),
+        location=(0.0, -(cuff_ry + 1.6), BAG_TOP - 4.0),
         rotation=(0.0, math.pi / 2, 0.0),
     )
     loop = bpy.context.active_object
@@ -633,18 +671,19 @@ def build_shell():
     bag = bool_apply(bag, cavity, "DIFFERENCE")
     report(bag, "cavity")
 
-    # Left side of the Core2: power button above, USB-C below it.
+    # USB side is world +X: the left side when you face the screen.
+    port_y = CAVITY_FRONT_Y - 8.0
     power = cylinder(
         "Power",
-        radius=4.2,
-        depth=110.0,
-        loc=(-40.0, CAVITY_FRONT_Y - 8.0, DEVICE_Z + 14.0),
+        radius=4.0,
+        depth=90.0,
+        loc=(USB_SIGN * 30.0, port_y, DEVICE_Z + 14.0),
         axis="X",
     )
     usb = cube(
         "UsbSlot",
-        (110.0, 8.0, 13.0),
-        (-40.0, CAVITY_FRONT_Y - 8.0, DEVICE_Z - 6.0),
+        (90.0, 8.0, 12.0),
+        (USB_SIGN * 30.0, port_y, DEVICE_Z - 6.0),
         radius=1.6,
     )
     # Bottom edge: reset.
@@ -666,19 +705,21 @@ def build_shell():
 
 
 def surface_x(obj, y, z):
-    hit, loc, _normal, _face = obj.ray_cast(Vector((-180.0, y, z)), Vector((1.0, 0.0, 0.0)))
+    origin = Vector((USB_SIGN * 180.0, y, z))
+    direction = Vector((-USB_SIGN, 0.0, 0.0))
+    hit, loc, _normal, _face = obj.ray_cast(origin, direction)
     if not hit:
         print(f"ray miss y={y:.1f} z={z:.1f}")
-        return -58.0
-    print(f"left surface x={loc.x:.2f} at y={y:.1f} z={z:.1f}")
+        return USB_SIGN * 48.0
+    print(f"usb surface x={loc.x:.2f} at y={y:.1f} z={z:.1f}")
     return loc.x
 
 
 def add_hinge(front):
-    """Pin barrels on the outside of the left wall, beside the USB slot."""
+    """Pin barrels on the outside of the USB wall."""
     y = CAVITY_FRONT_Y - 8.0
     x = surface_x(front, y, DEVICE_Z - 15.0)
-    axis_x = x - 1.6
+    axis_x = x + USB_SIGN * 1.6
     barrels = []
     for i, z in enumerate((DEVICE_Z - 14.0, DEVICE_Z + 2.0)):
         barrels.append(
@@ -709,7 +750,7 @@ def build_door(axis_x):
     plate = cube(
         "DoorPlate",
         (2.2, 12.5, 12.4),
-        (axis_x - 3.2, y, DEVICE_Z - 6.0),
+        (axis_x + USB_SIGN * 3.2, y, DEVICE_Z - 6.0),
         radius=1.2,
     )
     knuckle = cylinder(
@@ -828,13 +869,13 @@ def render_views(objects):
     bpy.context.collection.objects.link(cam)
     scene.camera = cam
 
-    target = (0.0, 0.0, 64.0)
+    target = (0.0, 0.0, 52.0)
     views = {
-        "front": ((0.0, 400.0, 64.0), target, 200),
-        "side": ((400.0, 10.0, 68.0), target, 220),
-        "back": ((0.0, -400.0, 72.0), target, 200),
-        "three-quarter": ((260.0, 280.0, 150.0), (0.0, 0.0, 68.0), 240),
-        "window": ((0.0, 180.0, SCREEN_Z), (0.0, PAD_FRONT_Y, SCREEN_Z), 78),
+        "front": ((0.0, 400.0, 52.0), target, 155),
+        "side": ((400.0, 10.0, 54.0), target, 170),
+        "back": ((0.0, -400.0, 56.0), target, 160),
+        "three-quarter": ((210.0, 230.0, 125.0), (0.0, 0.0, 52.0), 185),
+        "window": ((0.0, 180.0, SCREEN_Z), (0.0, PAD_FRONT_Y, SCREEN_Z), 70),
     }
 
     out_dir = os.path.join(HERE, "previews")
