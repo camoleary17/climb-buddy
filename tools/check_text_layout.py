@@ -278,6 +278,14 @@ def check_log(log, panel, slices):
     chip = tuple(chips[0]["rect"])
     title = check_title_line("log", shown, inner, chip, slices, tiles_top)
     loose = outside(shown, faces)
+    # The log window ends on the panel's inner bottom. MORE is the 8px line there.
+    hints = [t for t in loose if t.text == "MORE"]
+    loose = [t for t in loose if t.text != "MORE"]
+    band = (inner[0], inner[1] + inner[3] - CELL, inner[2], CELL)
+    if len(hints) != 1 or hints[0].scale != 1 or hints[0].y != band[1]:
+        fail("log MORE should be one 8px line on the bottom of the sheet")
+    else:
+        check_line("log MORE", band, hints[0], 0)
     totals = [t for t in loose if t.scale == 1]
     if not title or len(loose) != 2 or len(totals) != 1:
         fail("log title line shows %s, not one title and one total" % [t.text for t in loose])

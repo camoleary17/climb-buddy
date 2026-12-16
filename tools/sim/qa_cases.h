@@ -1,3 +1,5 @@
+#include "qa_history.h"
+
 // The acceptance cases tools/sim/qa.py runs, one per behavior docs/device-guide.md's "How to use this version" documents.
 
 std::vector<Action> join(std::initializer_list<std::vector<Action>> parts)
@@ -696,6 +698,7 @@ std::vector<Scenario> qaCases(void)
     }})},
   };
   cases.insert(cases.end(), catchGame.begin(), catchGame.end());
+  addHistoryCases(cases);
 
   // Life stages and stats. The device guide gives the stages' logged days and the week.
   auto kipAfter = [](int loggedDays, int stage) { return grown(1, loggedDays, stage); };

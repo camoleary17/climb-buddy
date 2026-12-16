@@ -1055,6 +1055,9 @@ void drawLogMenu(M5Canvas &canvas, int theme, const LogSheet &sheet) {
   }
   // 168px of rows, 128px window, same bar as the grade list.
   drawScrollBar(canvas, theme, 291, 66, 120, sheet.scroll, kLogScrollMax, kLogWindowH, 168);
+  if (sheet.scroll == 0 && kLogScrollMax > 0) {
+    drawCenteredText(canvas, window.x, window.y + window.h - kGlyphPx, window.w, kGlyphPx, "MORE", 1, kPaper);
+  }
   canvas.setClipRect(cx, cy, cw, ch);
 }
 
