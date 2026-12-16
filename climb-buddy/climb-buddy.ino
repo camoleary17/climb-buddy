@@ -9,6 +9,7 @@
   The session sheet shows the counts. END SESSION asks before they start over.
   BACK leaves them.
   Tap UNDO, top right, within 15 seconds to take back the last log.
+  Three minutes after an attempt, the motor buzzes once.
   Hold for a second and a half to choose a different climber.
 
   Point values live in rewards.h. Where they stand is in layout.h.
@@ -23,6 +24,7 @@
 #include "play.h"
 #include "day.h"
 #include "trace.h"
+#include "rest.h"
 
 History history;
 History undoHistory;
@@ -226,6 +228,7 @@ void endSession() {
   remember();
   summaryConfirm = false;
   overlay = kOverlayLog;
+  cancelRest();
 }
 
 Pop popOver(const Actor &actor, int kind, int points, int scale) {
@@ -288,6 +291,7 @@ void undo() {
   traceLine("undo happy=%d", pet.happiness);
   remember();
   startPop(kPopUndone, 0, 1);
+  cancelRest();
 }
 
 void petClimber() {
@@ -300,12 +304,14 @@ void logAttempt() {
   logAct(LogKind::Attempt, kActTry, 1);
   traceLog("ATTEMPT");
   remember();
+  armRest(millis());
 }
 
 void logSend() {
   logAct(LogKind::Send, kActClimb, 2);
   traceLog("SEND");
   remember();
+  cancelRest();
 }
 
 void openGrade(bool send) {
@@ -1032,6 +1038,12 @@ bool rtcClock(int &today, long &second) {
   return true;
 }
 
+// Seconds since 1970-01-01. Two readings are the wall time a sleep took.
+int64_t rtcUnix(const m5::rtc_datetime_t &dt) {
+  return (int64_t)daysFromCivil(dt.date.year, dt.date.month, dt.date.date) * 86400 + dt.time.hours * 3600 + dt.time.minutes * 60 +
+         dt.time.seconds;
+}
+
 // Rest counts as a log. The pet's day can be older than today, or later, and
 // the next clock read moves a later day onto today with its log.
 bool callOwed(int today) {
@@ -1076,6 +1088,13 @@ uint64_t callTimerUs() {
   }
   long wait = left <= 10 ? left : left - left / 16 - 1;
   return (uint64_t)(wait < kTimerCapS ? wait : kTimerCapS) * 1000000ULL;
+}
+
+// The evening call and a rest buzz both wake a sleeping board. The sooner one wins.
+uint64_t sleepTimerUs(uint32_t now) {
+  uint64_t call = callTimerUs();
+  uint64_t rest = restSleepUs(now);
+  return call < rest ? call : rest;
 }
 
 void setBuzz(uint8_t level) {
@@ -1163,13 +1182,27 @@ void wakeScreen(uint32_t now) {
 }
 
 void sleepNow() {
+  uint32_t before = millis();
+  m5::rtc_datetime_t rtcBefore = M5.Rtc.getDateTime();
+  uint64_t us = sleepTimerUs(before);
   M5.Display.sleep();
   light = 0;
-  M5.Power.lightSleep(callTimerUs(), true);
+  M5.Power.lightSleep(us, true);
+  uint32_t advanced = millis() - before;
+  m5::rtc_datetime_t rtcAfter = M5.Rtc.getDateTime();
+  int rtcSec = 0;
+  if (rtcTrusted(rtcBefore) && rtcTrusted(rtcAfter)) {
+    int64_t delta = rtcUnix(rtcAfter) - rtcUnix(rtcBefore);
+    if (delta > 0 && delta < 86400) {
+      rtcSec = (int)delta;
+    }
+  }
   // M5Unified wakes on the touch interrupt by ext0, as the Core2's GPIO39 is
   // an RTC pin, or by GPIO wakeup on a pin that is not. The single cause
   // reads as the timer when the touch and the timer wake the board together.
   uint32_t causes = esp_sleep_get_wakeup_causes();
+  uint32_t requestedMs = us == M5.Power.sleep_no_timer ? 0 : (uint32_t)(us / 1000ULL);
+  creditRestSleep(advanced, requestedMs, rtcSec, (causes & (1u << ESP_SLEEP_WAKEUP_TIMER)) != 0);
   wokeByTouch = causes & ((1u << ESP_SLEEP_WAKEUP_EXT0) | (1u << ESP_SLEEP_WAKEUP_GPIO));
   // M5.update() skips the touch chip within TOUCH_MIN_UPDATE_MSEC of its last
   // read, which came before the sleep, and would miss the touch that woke it.
@@ -1385,6 +1418,9 @@ void loop() {
   }
   M5.update();
   bool changed = stepPresence(millis()) && handleTouch(millis());
+  // Beside the call. The buzz is off again before this loop returns, so a
+  // call that ends here still finds the motor stopped.
+  stepRest(millis());
   if (presence == Presence::Asleep) {
     sleepNow();
     return;
