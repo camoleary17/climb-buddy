@@ -2,10 +2,12 @@
 
 // The STATS sheet's content: the climber's stage and how near the next one
 // is, then days together, climbs and sends, the streak, and this week against
-// the best week. play.h includes this after the drawing helpers it uses, and
-// the sketch fills the board from the pet.
+// the best week. A second page lists sends per grade from the retained
+// sessions. play.h includes this after the drawing helpers it uses, and the
+// sketch fills the board from the pet. The page is not stored in the pet.
 
 #include "gear.h"
+#include "pyramid.h"
 #include "stages.h"
 
 struct StatsBoard {
@@ -18,12 +20,14 @@ struct StatsBoard {
   int bestStreak;
   int weekGain;
   int bestWeek;
+  // 0 is the record. 1 is sends per grade. Omitted braces stay on the record.
+  int page = 0;
 };
 
 bool sameStatsBoard(const StatsBoard &a, const StatsBoard &b) {
   return a.stage == b.stage && a.loggedDays == b.loggedDays && a.daysTogether == b.daysTogether && a.climbs == b.climbs
     && a.sends == b.sends && a.streak == b.streak && a.bestStreak == b.bestStreak && a.weekGain == b.weekGain
-    && a.bestWeek == b.bestWeek;
+    && a.bestWeek == b.bestWeek && a.page == b.page;
 }
 
 const int kStatsLeft = kPanelX + kPanelSlice + 8;
@@ -75,6 +79,14 @@ Rect statsRowRect(int row) {
   }
   top += (kStatsBottom - top - pitch * kStatsRows) / 2;
   return {kStatsLeft, top + row * pitch, kStatsRight - kStatsLeft, pitch};
+}
+
+// The four count rows, and the grade list that replaces them. A tap here
+// flips the page. The BACK chip sits above this and is not part of it.
+Rect statsPyramidRect() {
+  Rect first = statsRowRect(0);
+  Rect last = statsRowRect(kStatsRows - 1);
+  return {first.x, first.y, first.w, last.y + last.h - first.y};
 }
 
 // Days together takes the whole first row. The others hold two cells, a
@@ -135,10 +147,53 @@ void drawStatsGrowth(M5Canvas &canvas, int theme, const StatsBoard &board) {
   canvas.fillRect(bar.x, bar.y, filled, bar.h, kName);
 }
 
+// Row 0 names the tally SESSIONS, so the list is not read as a stretch of
+// days. The rows under it are one line per grade that has a send. Grades
+// that do not fit leave a last line N MORE. No sends at all says NO SENDS.
+void drawStatsPyramid(M5Canvas &canvas) {
+  static GradeSends sends;
+  countGradeSends(history, sends);
+  int filled = pyramidFilled(sends);
+  char value[8];
+  snprintf(value, sizeof(value), "%d", history.count);
+  drawStatsCell(canvas, statsRowRect(0), "SESSIONS", value);
+  if (filled == 0) {
+    Rect row = statsRowRect(1);
+    drawCenteredText(canvas, row.x, row.y, row.w, row.h, "NO SENDS", 1, kPaper);
+    return;
+  }
+  int slots = kStatsRows - 1;
+  int shown = filled;
+  bool more = false;
+  if (filled > slots) {
+    shown = slots - 1;
+    more = true;
+  }
+  char name[8];
+  for (int i = 0; i < shown; i++) {
+    int count = 0;
+    if (!pyramidGrade(sends, i, name, sizeof(name), count)) {
+      break;
+    }
+    snprintf(value, sizeof(value), "%d", count);
+    drawStatsCell(canvas, statsRowRect(i + 1), name, value);
+  }
+  if (more) {
+    char line[12];
+    snprintf(line, sizeof(line), "%d MORE", filled - shown);
+    Rect row = statsRowRect(kStatsRows - 1);
+    drawCenteredText(canvas, row.x, row.y, row.w, row.h, line, 1, kPaper);
+  }
+}
+
 void drawStatsBoard(M5Canvas &canvas, int theme, const StatsBoard &board) {
   drawStatsGrowth(canvas, theme, board);
   Rect first = statsRowRect(0);
   canvas.drawFastHLine(first.x, first.y - 3, first.w, scale565(themeFill(theme), 2, 3));
+  if (board.page != 0) {
+    drawStatsPyramid(canvas);
+    return;
+  }
   char value[16];
   snprintf(value, sizeof(value), "%d", board.daysTogether);
   drawStatsCell(canvas, statsCellRect(0, 0), "DAYS TOGETHER", value);

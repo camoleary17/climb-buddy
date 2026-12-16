@@ -41,6 +41,15 @@ std::vector<uint8_t> v1Save(const Pet &p)
 #include "qa_cap.h"
 #include "qa_meter.h"
 #include "qa_hold.h"
+#if __has_include("qa_histver.h")
+#include "qa_histver.h"
+#endif
+#if __has_include("qa_week.h")
+#include "qa_week.h"
+#endif
+#if __has_include("qa_pyramid.h")
+#include "qa_pyramid.h"
+#endif
 
 std::vector<Scenario> qaCases(void)
 {
@@ -1434,5 +1443,14 @@ std::vector<Scenario> qaCases(void)
   addCapCases(cases);
   addMeterCases(cases);
   addHoldCases(cases);
+#if __has_include("qa_histver.h")
+  addHistVerCases(cases);
+#endif
+#if __has_include("qa_week.h")
+  addWeekCases(cases);
+#endif
+#if __has_include("qa_pyramid.h")
+  addPyramidCases(cases);
+#endif
   return cases;
 }
