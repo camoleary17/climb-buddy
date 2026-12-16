@@ -1,6 +1,0 @@
-#pragma once
-
-// Included from qa_cases.h, inside namespace sim.
-inline void addHomeCases(std::vector<Scenario> &cases) {
-  (void)cases;
-}

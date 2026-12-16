@@ -1,3 +1,5 @@
+#include "qa_history.h"
+
 // The acceptance cases tools/sim/qa.py runs, one per behavior docs/device-guide.md's "How to use this version" documents.
 
 std::vector<Action> join(std::initializer_list<std::vector<Action>> parts)
@@ -36,9 +38,6 @@ std::vector<uint8_t> v1Save(const Pet &p)
 #include "qa_rest.h"
 #include "qa_cap.h"
 #include "qa_meter.h"
-#include "qa_home.h"
-#include "qa_history.h"
-#include "qa_hold.h"
 
 std::vector<Scenario> qaCases(void)
 {
@@ -696,6 +695,7 @@ std::vector<Scenario> qaCases(void)
     }})},
   };
   cases.insert(cases.end(), catchGame.begin(), catchGame.end());
+  addHistoryCases(cases);
 
   // Life stages and stats. The device guide gives the stages' logged days and the week.
   auto kipAfter = [](int loggedDays, int stage) { return grown(1, loggedDays, stage); };
@@ -1429,8 +1429,5 @@ std::vector<Scenario> qaCases(void)
   addRestCases(cases);
   addCapCases(cases);
   addMeterCases(cases);
-  addHomeCases(cases);
-  addHistoryCases(cases);
-  addHoldCases(cases);
   return cases;
 }
