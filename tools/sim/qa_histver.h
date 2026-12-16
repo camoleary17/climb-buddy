@@ -159,7 +159,14 @@ inline void addHistVerCases(std::vector<Scenario> &cases) {
   History added;
   historyClear(added);
   historyAdd(added, true, false, 5, 0);
-  histVerRequire(added.count == 1 && added.sessions[0].mark == 0, "historyAdd stores mark 0");
+  int bornMinute = clockHour * 60 + clockMinute;
+  if (bornMinute < 0) {
+    bornMinute = 0;
+  }
+  if (bornMinute > 1439) {
+    bornMinute = 1439;
+  }
+  histVerRequire(added.count == 1 && added.sessions[0].mark == (uint16_t)(kHistMinuteValid + bornMinute), "historyAdd stores the start minute");
   histVerRequire(added.sessions[0].sends == 1 && added.sessions[0].hardBoulder == 5, "historyAdd stores the grade");
   histVerRequire(added.climbs[added.sessions[0].from] == packClimb(true, false, 5), "historyAdd stores the climb");
 

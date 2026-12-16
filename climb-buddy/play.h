@@ -654,6 +654,9 @@ void formatWhenFull(char *buf, size_t n, int year, int month, int day, int hour,
   snprintf(buf, n, "%s %d %d  %d:%02d %s", monthName(month), day, year, hourTo12(hour), minute, hourIsPm(hour) ? "PM" : "AM");
 }
 
+// The date, or how long the open session has run once its start minute is stored.
+void formatStatusLine(char *buf, size_t n, int month, int day, int hour, int minute);
+
 // On the HAPPY line: 4px after the word, and the number starts 4px after it.
 const Rect kHappyTrack = {88, 4, 46, 8};
 const int kBatteryMarkW = 6;
@@ -703,7 +706,7 @@ void drawStatus(M5Canvas &canvas, const Character &who, int happiness, int month
   drawPx(canvas, nameX, line1, who.name, kStatusScale, kName);
 
   char when[24];
-  formatWhen(when, sizeof(when), month, day, hour, minute);
+  formatStatusLine(when, sizeof(when), month, day, hour, minute);
   drawPx(canvas, 4, inkTopIn(kStatusLine, kStatusLine, kStatusScale), when, kStatusScale, kPaper);
 }
 
@@ -1101,6 +1104,51 @@ void drawBackChip(M5Canvas &canvas, int theme, bool pressed);
 #include "grade_sheet.h"
 #include "history_sheet.h"
 #include "week.h"
+
+// The year is not a status-bar field. A year step still changes the span.
+extern int clockYear;
+
+// A version 1 session stores mark 0. That is not midnight, so line 2 stays the date.
+// Days come from the stored start day and this clock. A reboot rolls the pet's
+// day before it notes the session, so the extra field can still be 0.
+void formatStatusLine(char *buf, size_t n, int month, int day, int hour, int minute) {
+  if (history.open != kNoSession && history.open < history.count) {
+    const HistSession &s = history.sessions[history.open];
+    if ((s.mark & kHistMinuteValid) != 0) {
+      int start = (int)(s.mark & kHistMinuteMask);
+      if (start > 1439) {
+        start = 1439;
+      }
+      int now = hour * 60 + minute;
+      if (now < 0) {
+        now = 0;
+      }
+      if (now > 1439) {
+        now = 1439;
+      }
+      int days = s.start == 0 ? (int)s.extra : 0;
+      if (s.start != 0) {
+        int spanDays = daysBetween(ymdSince2020(s.start), packYmd(clockYear, month, day));
+        if (spanDays > 0) {
+          days = spanDays;
+        }
+      }
+      int span = days * 1440 + (now - start);
+      if (span < 0) {
+        span = 0;
+      }
+      int whole = span / 1440;
+      int left = span % 1440;
+      if (whole > 0) {
+        snprintf(buf, n, "UP %dd %d:%02d", whole, left / 60, left % 60);
+      } else {
+        snprintf(buf, n, "UP %d:%02d", left / 60, left % 60);
+      }
+      return;
+    }
+  }
+  formatWhen(buf, n, month, day, hour, minute);
+}
 
 void drawBackChip(M5Canvas &canvas, int theme, bool pressed) {
   Rect r = backChipRect();
@@ -2554,9 +2602,20 @@ void addPlayDamage(Damage &damage, const PlayScene &was, const PlayScene &now) {
       bool lineOnly = was.undo.on && now.undo.on && was.undo.pressed == now.undo.pressed;
       addSceneDamage(damage, now, lineOnly ? undoLineRect(was.undo.lineRemainingPx, now.undo.lineRemainingPx) : kUndoRect);
     }
+    // Line 2 follows the clock minute, which sameStatus already damages, and
+    // the open session's start, which is not a PlayScene field. The year is
+    // not on the bar either, so compare the line that will be drawn.
+    static char shownWhen[24];
+    char nextWhen[24];
+    memset(nextWhen, 0, sizeof(nextWhen));
+    formatStatusLine(nextWhen, sizeof(nextWhen), now.status.month, now.status.day, now.status.hour, now.status.minute);
+    bool whenChanged = strcmp(shownWhen, nextWhen) != 0;
+    if (whenChanged) {
+      memcpy(shownWhen, nextWhen, sizeof(shownWhen));
+    }
     if (was.status.happiness != now.status.happiness) {
       addDamage(damage, kStatusRect);
-    } else if (!sameStatus(was.status, now.status)) {
+    } else if (!sameStatus(was.status, now.status) || whenChanged) {
       addDamage(damage, statusWhenRect(kCharacters[now.who]));
     }
     addPanelDamage(damage, was.overlay, now.overlay);
