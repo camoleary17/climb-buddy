@@ -169,33 +169,56 @@ def check_strays(where, items, boxes):
         fail("%s %r at %d,%d is outside every box" % (where, t.text, t.x, t.y))
 
 
+# The status bar is two 16px lines. Caps are centered in the line, not the whole bar.
+STATUS_LINE = 16
+
+
 def check_status(bars):
     for bar in bars:
         box = tuple(bar["rect"])
         x, y, w, h = box
-        row = sorted(texts(bar["texts"]), key=lambda t: t.x)
-        shown = [t.text for t in row]
+        shown = texts(bar["texts"])
+        labels = [t.text for t in shown]
         for want in (bar["when"], bar["name"]):
-            if want not in shown:
-                fail("status for %s does not show %r: %s" % (bar["name"], want, shown))
-        if row[0].x < x + PAD:
-            fail("status %r left pad %d" % (row[0].text, row[0].x - x))
-        if row[-1].x + advance(row[-1]) > x + w - PAD:
-            fail("status %r overflows right" % row[-1].text)
-        for left, right in zip(row, row[1:]):
-            if right.x - (left.x + advance(left)) < STATUS_GAP:
-                fail("status for %s: %r runs into %r" % (bar["name"], left.text, right.text))
-        tx, _ty, tw, _th = bar["track"]
-        before = [t for t in row if t.x < tx]
-        after = [t for t in row if t.x >= tx]
-        if not before or before[-1].x + advance(before[-1]) > tx - PAD:
-            fail("status for %s: the text left of the meter does not end %dpx before it" % (bar["name"], PAD))
-        if not after or after[0].x < tx + tw + PAD:
-            fail("status for %s: the number does not start %dpx after the meter" % (bar["name"], PAD))
-        for t in row:
-            if t.y != y + (h - CAP * t.scale) // 2:
-                fail("status %r cap top %d is not centered in the bar" % (t.text, t.y))
-            inside(ink(t), box, 0, "status %r glyphs" % t.text)
+            if want not in labels:
+                fail("status for %s does not show %r: %s" % (bar["name"], want, labels))
+        groups = {}
+        for t in shown:
+            groups.setdefault(t.y, []).append(t)
+        tx, ty, tw, _th = bar["track"]
+        meter_top = None
+        for band in range(y, y + h, STATUS_LINE):
+            if band <= ty < band + STATUS_LINE:
+                meter_top = band
+        if meter_top is None:
+            fail("status meter %s is outside the bar %s" % (bar["track"], box))
+        for text_y, items in groups.items():
+            row = sorted(items, key=lambda t: t.x)
+            scale = row[0].scale
+            band = None
+            for top in range(y, y + h, STATUS_LINE):
+                if text_y == top + (STATUS_LINE - CAP * scale) // 2:
+                    band = top
+                    break
+            if band is None:
+                fail("status %r cap top %d is not centered in a %dpx line of %s" % (row[0].text, text_y, STATUS_LINE, box))
+                continue
+            if row[0].x < x + PAD:
+                fail("status %r left pad %d" % (row[0].text, row[0].x - x))
+            if row[-1].x + advance(row[-1]) > x + w - PAD:
+                fail("status %r overflows right" % row[-1].text)
+            for left, right in zip(row, row[1:]):
+                if right.x - (left.x + advance(left)) < STATUS_GAP:
+                    fail("status for %s: %r runs into %r" % (bar["name"], left.text, right.text))
+            if band == meter_top:
+                before = [t for t in row if t.x < tx]
+                after = [t for t in row if t.x >= tx]
+                if not before or before[-1].x + advance(before[-1]) > tx - PAD:
+                    fail("status for %s: the text left of the meter does not end %dpx before it" % (bar["name"], PAD))
+                if not after or after[0].x < tx + tw + PAD:
+                    fail("status for %s: the number does not start %dpx after the meter" % (bar["name"], PAD))
+            for t in row:
+                inside(shadowed(t), box, 0, "status %r glyphs" % t.text)
 
 
 def check_bar(bar, slices):

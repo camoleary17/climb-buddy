@@ -16,14 +16,14 @@ inline void addRestCases(std::vector<Scenario> &cases) {
   }, rest, {
     expectNvs("happy", 50), expectNvs("prot", 1), expectNvs("weekRests", 1), expectNvs("dR", 2), expectNvs("loggedDays", 1),
     setRtc(2026, 12, 5, 9, 0), wait(1000),
-    expectText("HAPPY 50 DEC 5 9:00 AM Kip"), expectNvs("happy", 50),
+    expectText("HAPPY 50 Kip"), expectText("DEC 5 9:00 AM"), expectNvs("happy", 50),
   }})});
   cases.push_back({"a-second-rest-day-the-same-week-protects", kip, join({{wait(500)}, rest, {
     setRtc(2026, 12, 5, 9, 0), wait(1000),
   }, rest, {
     expectText("HAPPY 50"), expectNvs("happy", 50), expectNvs("prot", 1), expectNvs("weekRests", 2), expectNvs("loggedDays", 2),
     setRtc(2026, 12, 6, 9, 0), wait(1000),
-    expectText("HAPPY 50 DEC 6 9:00 AM Kip"), expectNvs("happy", 50),
+    expectText("HAPPY 50 Kip"), expectText("DEC 6 9:00 AM"), expectNvs("happy", 50),
   }})});
   cases.push_back({"a-third-rest-day-does-not-protect-and-midnight-costs-10", kip, join({{wait(500)}, rest, {
     setRtc(2026, 12, 5, 9, 0), wait(1000),
@@ -33,7 +33,7 @@ inline void addRestCases(std::vector<Scenario> &cases) {
     expectText("HAPPY 50"), expectNvs("happy", 50), expectNvs("prot", 0), expectNvs("weekRests", 2),
     expectNvs("dR", 1), expectNvs("loggedDays", 2), expectNvs("streak", 2),
     setRtc(2026, 12, 6, 23, 59), wait(61000),
-    expectText("HAPPY 40 DEC 7 12:00 AM Kip"), expectNvs("happy", 40), expectNvs("weekRests", 0),
+    expectText("HAPPY 40 Kip"), expectText("DEC 7 12:00 AM"), expectNvs("happy", 40), expectNvs("weekRests", 0),
   }})});
   cases.push_back({"a-send-protects-a-day-after-the-rest-budget-is-used", kip, join({{wait(500)}, rest, {
     setRtc(2026, 12, 5, 9, 0), wait(1000),
@@ -42,7 +42,7 @@ inline void addRestCases(std::vector<Scenario> &cases) {
     tap("send"), wait(300),
     expectText("HAPPY 60"), expectNvs("happy", 60), expectNvs("prot", 1), expectNvs("weekRests", 2), expectNvs("dS", 1),
     setRtc(2026, 12, 7, 9, 0), wait(1000),
-    expectText("HAPPY 60 DEC 7 9:00 AM Kip"), expectNvs("happy", 60), expectNvs("weekRests", 0),
+    expectText("HAPPY 60 Kip"), expectText("DEC 7 9:00 AM"), expectNvs("happy", 60), expectNvs("weekRests", 0),
   }})});
   cases.push_back({"a-power-cut-keeps-the-weeks-rest-count", kip, join({{wait(500)}, rest, {
     expectNvs("weekRests", 1), expectNvs("prot", 1), expectNvs("happy", 50),

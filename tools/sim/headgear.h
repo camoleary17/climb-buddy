@@ -114,7 +114,8 @@ namespace headgear
             int lensX, lensY;
             lampLens(play.actor, lensX, lensY);
             uint16_t lens = picture.art.pixels[picture.lensY * picture.art.w + picture.lensX];
-            bool lensOn = lensX >= 0 && lensX < kScreenW && lensY >= kSceneTop && lensY < kButtonY;
+            // The painted bar covers the top of the scene, so a lens there is not on screen.
+            bool lensOn = lensX >= 0 && lensX < kScreenW && lensY >= kStatusH && lensY < kButtonY;
             hidden += lensOn && screen[lensY * kScreenW + lensX] != lens;
             Rect worn = lampRect(play.lamp, play.actor);
             int strapX = worn.x + worn.w / 2 - play.actor.x, strapY = worn.y + worn.h - 1 - play.actor.y;

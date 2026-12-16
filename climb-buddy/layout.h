@@ -7,7 +7,8 @@ const int kSceneTop = 20;
 // Where each climber stands, walks, and climbs.
 //
 // Numbers are in the 320x180 background, not the full screen.
-// Add 20 to y to get a screen coordinate (the status bar is 20 pixels).
+// Add 20 to y to get a screen coordinate. The scene starts at 20.
+// The painted status bar is 32px and covers the top of the scene.
 // home is the idle spot. paceA/paceB are the left and right of a walk.
 // climb points are in order from the ground upward.
 // top is where the cheer pose lands.
