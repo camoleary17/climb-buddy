@@ -2131,8 +2131,6 @@ void drawPlay(M5Canvas &canvas, const PlayScene &scene) {
   if (clipInPlayfield(canvas, scene)) {
     return;
   }
-  const StatusBar &status = scene.status;
-  drawStatus(canvas, kCharacters[scene.who], status.happiness, status.month, status.day, status.hour, status.minute);
   const Overlay &panel = scene.overlay;
   if (panel.kind == kOverlayLog) {
     drawLogMenu(canvas, scene.who, panel.log);
@@ -2151,6 +2149,9 @@ void drawPlay(M5Canvas &canvas, const PlayScene &scene) {
   } else if (panel.kind == kOverlayGame) {
     drawGame(canvas, scene.who, panel.game);
   }
+  // After the sheet, so the clock line stays readable above it.
+  const StatusBar &status = scene.status;
+  drawStatus(canvas, kCharacters[scene.who], status.happiness, status.month, status.day, status.hour, status.minute);
   drawButtons(canvas, scene.who, scene.buttons.overlay, scene.buttons.pressed);
 }
 
