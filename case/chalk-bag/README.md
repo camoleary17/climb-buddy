@@ -48,7 +48,7 @@ These are the answers from the case design questions. Nothing else is locked.
 27. Carabiner noted with the parts.
 28. The prAna photo and link are the shape reference.
 
-Later passes on the model: the body is a round ball with a short cuff, not a straight-sided pot. The pixel mark is left off. The screen face is a flat plane on the Core2 bezel, with the glass cut out and the buttons covered. Two loops sit on the upper rim so a strap can pass through both.
+Later passes on the model: the body is a round ball with a short cuff, not a straight-sided pot. The pixel mark is left off. The screen face is a flat plane on the Core2 bezel, with the glass cut out and the buttons covered. The lower front stays on that same plane, flush with the bezel. Two rounded loops sit on the upper rim so a strap can pass through both. A thin domed layer covers the mouth, like a pile of chalk, so the hollow stays hidden.
 
 ## Parts
 
@@ -56,12 +56,12 @@ Later passes on the model: the body is a round ball with a short cuff, not a str
 | --- | --- |
 | `build_case.py` | Rebuilds the model in Blender |
 | `climb-buddy-chalk-bag.blend` | The model, open this to keep sculpting |
-| `exports/front.stl` | Front half, with the flush screen face, speaker mesh, power hole, reset hole, and USB hinge |
-| `exports/back.stl` | Back half, with the flat bottom and two loops on the upper rim |
+| `exports/front.stl` | Front half, with the flush screen face, speaker mesh, power hole, reset hole, USB hinge, and half of the chalk cover |
+| `exports/back.stl` | Back half, with the flat bottom, two rounded rim loops, and half of the chalk cover |
 | `exports/usb-door.stl` | Hinged cover for the USB-C port |
 | `exports/colorway-skin.stl` | Thin frame that sits on the flat bezel, for a second filament |
 
-The cinch stays the rim of the bag. The hinge from the answers is the USB gate, not a lid on the mouth.
+The cinch stays the rim of the bag. A thin pile of chalk covers the mouth. The hinge from the answers is the USB gate, not a lid on the mouth.
 
 The two loops share the weight of the case when it is clipped to a bag. They are not a climbing anchor and they will not hold a fall.
 

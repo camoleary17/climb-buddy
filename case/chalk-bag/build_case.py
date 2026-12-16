@@ -226,10 +226,10 @@ def report(obj, label):
     )
 
 
-def bool_apply(target, tool, operation):
+def bool_apply(target, tool, operation, solver="EXACT"):
     mod = target.modifiers.new(name="Bool", type="BOOLEAN")
     mod.operation = operation
-    mod.solver = "EXACT"
+    mod.solver = solver
     mod.object = tool
     bpy.context.view_layer.update()
     deps = bpy.context.evaluated_depsgraph_get()
@@ -467,22 +467,55 @@ def make_material(name, color, rough=0.52, emit=0.0):
     return mat
 
 
+LOOP_MAJOR = 6.2
+LOOP_MINOR = 2.7
+LOOP_Y_SCALE = 0.78
+LOOP_Z_SCALE = 1.08
+
+
+def _loop_center(x):
+    rx, ry = bag_radii(BAG_TOP - 6.0)
+    half_y = (LOOP_MAJOR + LOOP_MINOR) * LOOP_Y_SCALE
+    half_z = (LOOP_MAJOR + LOOP_MINOR) * LOOP_Z_SCALE
+    z = BAG_TOP - half_z + 2.8
+    ax = abs(x) / max(rx, 0.1)
+    y_surf = -ry * (1.0 - ax ** POUCH_N) ** (1.0 / POUCH_N)
+    center_y = y_surf - half_y + 3.2
+    return center_y, z, y_surf
+
+
+def _rounded_loop(name, x, minor_pad=0.0):
+    """Torus with the hole along X. minor_pad grows a cutter past the real loop."""
+    center_y, z, _y_surf = _loop_center(x)
+    bpy.ops.mesh.primitive_torus_add(
+        major_radius=LOOP_MAJOR,
+        minor_radius=LOOP_MINOR + minor_pad,
+        major_segments=64,
+        minor_segments=24,
+        location=(0.0, 0.0, 0.0),
+        rotation=(0.0, math.pi / 2.0, 0.0),
+    )
+    loop = bpy.context.active_object
+    bpy.context.view_layer.objects.active = loop
+    loop.select_set(True)
+    # Drop the rotation first so the scale is in bag axes: X through the hole,
+    # Y through the depth, Z up. The tube stays round on the inner and outer edge.
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+    loop.scale = (1.0, LOOP_Y_SCALE, LOOP_Z_SCALE)
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    loop.location = (x, center_y, z)
+    bpy.ops.object.transform_apply(location=True, rotation=False, scale=False)
+    loop.name = name
+    return loop
+
+
 def add_loops(bag):
-    """Two loops on the upper rim. The hole runs left-right for a strap."""
-    z = BAG_TOP - 6.0
-    rx, ry = bag_radii(min(z, BAG_TOP))
-    # Short loops on the rim. Opening is 5 mm deep and 8 mm tall.
-    outer_size = (11.0, 12.0, 16.0)
-    inner_size = (18.0, 5.0, 8.0)
+    """Two rounded loops on the upper rim. The hole runs left-right for a strap."""
     loops = []
     for i, x in enumerate((-LOOP_SPAN, LOOP_SPAN)):
-        ax = abs(x) / max(rx, 0.1)
-        y_surf = -ry * (1.0 - ax ** POUCH_N) ** (1.0 / POUCH_N)
-        center_y = y_surf - outer_size[1] / 2.0 + 3.5
+        center_y, z, y_surf = _loop_center(x)
         print(f"loop {i} x={x:.1f} z={z:.1f} surface_y={y_surf:.1f} center_y={center_y:.1f}")
-        outer = cube(f"LoopO_{i}", outer_size, (x, center_y, z), radius=3.4)
-        inner = cube(f"LoopI_{i}", inner_size, (x, center_y, z), radius=2.2)
-        loops.append(bool_apply(outer, inner, "DIFFERENCE"))
+        loops.append(_rounded_loop(f"Loop_{i}", x))
     return bool_apply(bag, join(loops, "Loops"), "UNION")
 
 
@@ -555,6 +588,26 @@ def flatten_patch(obj):
     cleanup(obj, dist=0.01)
 
 
+def tuck_front(obj):
+    """Pull the lower front back to the bezel so it does not chin out under the screen."""
+    z_cut = DEVICE_Z - CORE / 2.0 + 2.0
+    half = CORE / 2.0 + 2.0
+    feather = 10.0
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    for v in bm.verts:
+        if v.co.z > z_cut or v.co.y <= PAD_FRONT_Y:
+            continue
+        ax = max(abs(v.co.x) - half, 0.0)
+        if ax >= feather:
+            continue
+        tx = 1.0 if ax <= 0.0 else (1.0 - ax / feather) ** 2
+        v.co.y = v.co.y * (1.0 - tx) + PAD_FRONT_Y * tx
+    bm.to_mesh(obj.data)
+    bm.free()
+    cleanup(obj, dist=0.01)
+
+
 def flatten_back(obj):
     """Shave a few millimetres off the mid-back. Deeper than that opens a hole."""
     bm = bmesh.new()
@@ -578,6 +631,7 @@ def build_shell():
     bag = ellipse_solid("Bag", sample_profile(bag_radii, 0.0, BAG_TOP, 1.3))
     report(bag, "outer")
     flatten_patch(bag)
+    tuck_front(bag)
     flatten_back(bag)
     report(bag, "flat patch")
 
@@ -643,6 +697,74 @@ def build_shell():
     bag = bool_apply(bag, holes, "DIFFERENCE")
     report(bag, "ports")
     return bag
+
+
+def make_chalk():
+    """Thin domed skin that sits in the mouth, like a pile of chalk."""
+    z0 = BAG_TOP - 3.2
+    thick = 1.6
+    dome = 3.2
+    outer_rx, outer_ry = bag_radii(BAG_TOP - 1.0)
+    rx = outer_rx - 2.2
+    ry = outer_ry - 2.2
+    steps = 4
+    samples = [(z0 + thick * (i / steps), rx, ry) for i in range(steps + 1)]
+    cover = ellipse_solid("Chalk", samples)
+    bm = bmesh.new()
+    bm.from_mesh(cover.data)
+    for v in bm.verts:
+        nx = abs(v.co.x) / max(rx, 0.1)
+        ny = abs(v.co.y) / max(ry, 0.1)
+        r = min((nx ** POUCH_N + ny ** POUCH_N) ** (1.0 / POUCH_N), 1.0)
+        lift = dome * (1.0 - r) ** 1.4
+        if v.co.z > z0 + thick * 0.4:
+            v.co.z += lift
+        else:
+            v.co.z += lift * 0.15
+    bm.to_mesh(cover.data)
+    bm.free()
+    return cover
+
+
+def _fill_boundary(obj):
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    edges = [e for e in bm.edges if e.is_boundary]
+    if edges:
+        bmesh.ops.holes_fill(bm, edges=edges)
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+    bm.to_mesh(obj.data)
+    bm.free()
+    cleanup(obj)
+
+
+def add_chalk_halves(front, back):
+    """Cap the mouth after the snap is cut, so the skirt still closes a clean rim.
+
+    The back tongue sits on the seam. The back half of the pile stops short of
+    that tongue, and the front half of the pile reaches across to meet it.
+    """
+    cover = make_chalk()
+    for i, x in enumerate((-LOOP_SPAN, LOOP_SPAN)):
+        cover = bool_apply(
+            cover, _rounded_loop(f"LoopClear_{i}", x, minor_pad=0.9), "DIFFERENCE"
+        )
+    front_cap = duplicate(cover, "ChalkFront")
+    back_cap = duplicate(cover, "ChalkBack")
+    bpy.data.objects.remove(cover, do_unlink=True)
+    bisect_keep(front_cap, -1.8, "front")
+    bisect_keep(back_cap, -1.3, "back")
+    _fill_boundary(front_cap)
+    _fill_boundary(back_cap)
+    report(front_cap, "chalk front cap")
+    report(back_cap, "chalk back cap")
+    front = bool_apply(front, front_cap, "UNION")
+    back = bool_apply(back, back_cap, "UNION")
+    if len(back.data.vertices) < 1000 or len(front.data.vertices) < 1000:
+        raise RuntimeError("chalk cap boolean collapsed a half")
+    front.name = "Front"
+    back.name = "Back"
+    return front, back
 
 
 def surface_x(obj, y, z):
@@ -819,6 +941,7 @@ def render_views(objects):
         "back": ((0.0, -400.0, 52.0), target, 175),
         "three-quarter": ((200.0, 220.0, 120.0), (0.0, 0.0, 48.0), 210),
         "window": ((0.0, 180.0, SCREEN_Z), (0.0, PAD_FRONT_Y, SCREEN_Z), 78),
+        "top": ((0.0, 6.0, 280.0), (0.0, 0.0, BAG_TOP), 130),
     }
 
     out_dir = os.path.join(HERE, "previews")
@@ -844,6 +967,7 @@ def main():
     # Same close as the front, but only a short step, so it does not hit the tongue.
     extrude_skirt(back, SEAM_Y, depth=0.5)
     front, axis_x = add_hinge(front)
+    front, back = add_chalk_halves(front, back)
     report(front, "front")
     report(back, "back")
 
