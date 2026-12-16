@@ -6,11 +6,11 @@
 # Units are millimeters. +Y is the screen side, +Z is up (bag mouth).
 # The script writes climb-buddy-chalk-bag.blend, print-ready STLs, and previews.
 #
-# Shape and features follow Cameron's answers on the case-files chat:
-# roundish prAna-style chalk bag, flat bottom, carabiner loop, raised screen lip,
-# bezel covered, mesh holes, power and reset reachable closed, USB hinge gate,
-# snap-fit two piece, stock battery, no SD door, small pixel-buddy mark,
-# separate colorway skin.
+# Shape and features follow Cameron's answers on the case-files chat, plus the
+# later passes: smaller pouch, no pixel mark, two back loops, screen face flush
+# on the Core2 bezel. Roundish prAna-style chalk bag, flat bottom, mesh holes,
+# power and reset reachable closed, USB hinge gate, snap-fit two piece,
+# stock battery, no SD door, separate colorway skin.
 
 import math
 import os
@@ -32,16 +32,17 @@ CLEAR = 0.5
 CAVITY_W = CORE + 2 * CLEAR
 CAVITY_D = CORE_D + 2 * CLEAR + 0.3
 
+# Core2 glass is 2.0" 320x240, about 40.6 x 30.5 mm. The opening is a hair
+# larger so the whole display shows. It sits high on the 54 mm face: about
+# 18 mm of bezel below it (the three buttons) and about 5 mm above it.
 SCREEN_W = 41.2
 SCREEN_H = 31.0
 SCREEN_R = 3.2
-LIP = 1.8
-LIP_T = 3.0
+SCREEN_SHIFT = 6.5
 
-# Device sits in the chubby part of the pouch. Window is shifted up so the
-# bezel buttons stay covered.
-DEVICE_Z = 50.0
-SCREEN_Z = DEVICE_Z + 6.5
+# Device sits in the chubby part of the pouch.
+DEVICE_Z = 42.0
+SCREEN_Z = DEVICE_Z + SCREEN_SHIFT
 
 # Screen patch. Only the glass is pulled flat.
 PAD_FRONT_Y = 40.0
@@ -56,24 +57,29 @@ SEAM_Y = 0.0
 # left and the speaker on the right, so USB is +X and the speaker is -X.
 USB_SIGN = 1.0
 
-# Round body, like the prAna bag, with a short gathered collar on top.
-# Radii are half width (x) and half depth (y). The belly stays full across
-# the whole Core2 so the square does not show through the silhouette.
-BELLY_RY = 50.0
-# Just past an ellipse, so the body stays round in three-quarter view.
-POUCH_N = 2.25
-BAG_TOP = 106.0
-# (z, radius_x, radius_y). One arc: round bottom, full belly, short collar.
+# Shorter than the jar-shaped pass. Radii are half width (x) and half depth (y).
+# The belly stays full across the whole Core2, then gathers into a cuff with
+# no flared rim.
+BELLY_RY = 45.0
+POUCH_N = 2.3
+BAG_TOP = 92.0
+# (z, radius_x, radius_y)
 POUCH_KEYS = [
-    (0.0, 32.0, 24.0),
-    (16.0, 48.0, 42.0),
-    (34.0, 56.0, 49.0),
-    (56.0, 57.0, 50.0),
-    (78.0, 54.0, 47.0),
-    (90.0, 42.0, 36.0),
-    (98.0, 35.0, 30.0),
-    (BAG_TOP, 38.0, 33.0),
+    (0.0, 40.0, 30.0),
+    (12.0, 52.0, 44.0),
+    (28.0, 53.0, 45.0),
+    (56.0, 53.0, 45.0),
+    (74.0, 52.0, 44.0),
+    (84.0, 40.0, 33.0),
+    (BAG_TOP, 34.0, 28.0),
 ]
+
+# Two loops on the upper back. Hole axis is left-right, so a strap can
+# pass through both. Cross-section is 6 mm so each loop carries weight.
+LOOP_MAJOR = 8.5
+LOOP_MINOR = 3.0
+LOOP_EMBED = 2.8
+LOOP_SPAN = 16.0
 
 
 def smoother(t):
@@ -115,21 +121,11 @@ def bag_radii(z):
 
 
 def void_radii(z):
-    """Inside of the pouch. Open through the cuff."""
-    if z <= 5.0:
-        return 14.0, 10.0
+    """Inside of the pouch. Same wall all the way up, so the rim is not a pot lip."""
+    if z <= 4.0:
+        return 16.0, 12.0
     rx, ry = bag_radii(z)
-    mouth = BAG_TOP - 8.0
-    gather = BAG_TOP - 18.0
-    if z >= mouth:
-        return 22.0, 19.0
-    if z >= gather:
-        t = smoother((z - gather) / (mouth - gather))
-        return (
-            lerp(max(rx - 5.2, 16.0), 22.0, t),
-            lerp(max(ry - 5.2, 14.0), 19.0, t),
-        )
-    return max(rx - 5.2, 14.0), max(ry - 5.2, 12.0)
+    return max(rx - 4.6, 12.0), max(ry - 4.6, 10.0)
 
 
 def pouch_xy(rx, ry, angle):
@@ -496,33 +492,34 @@ def make_material(name, color, rough=0.52, emit=0.0):
     return mat
 
 
-def pixel_mark():
-    """Tiny face peeking from the cinch. Option 2, pixel buddy in a bag."""
-    # 7 wide, origin top-left. 1 = raised pixel.
-    rows = [
-        "0100010",
-        "0100010",
-        "0000000",
-        "1000001",
-        "0111110",
-    ]
-    pix = 2.05
-    bm = bmesh.new()
-    z0 = 88.0
-    x0 = -3.5 * pix
-    for r, row in enumerate(rows):
-        for c, ch in enumerate(row):
-            if ch != "1":
-                continue
-            x = x0 + c * pix
-            z = z0 - r * pix
-            _rx, ry = bag_radii(z)
-            geom = bmesh.ops.create_cube(bm, size=1.0)
-            for v in geom["verts"]:
-                v.co.x = x + v.co.x * (pix * 0.86)
-                v.co.y = ry + 0.35 + (v.co.y + 0.5) * 1.7
-                v.co.z = z + v.co.z * (pix * 0.86)
-    return mesh_object("Logo", bm)
+def add_loops(bag):
+    """Two loops on the upper back, sunk into the wall so the joint is thick."""
+    z = DEVICE_Z + 26.0
+    rx, ry = bag_radii(z)
+    loops = []
+    for i, x in enumerate((-LOOP_SPAN, LOOP_SPAN)):
+        ax = abs(x) / max(rx, 0.1)
+        if ax >= 1.0:
+            y_surf = -ry * 0.5
+        else:
+            y_surf = -ry * (1.0 - ax ** POUCH_N) ** (1.0 / POUCH_N)
+        center_y = y_surf + LOOP_EMBED - LOOP_MAJOR - LOOP_MINOR
+        print(
+            f"loop {i} x={x:.1f} z={z:.1f} surface_y={y_surf:.1f} "
+            f"center_y={center_y:.1f}"
+        )
+        bpy.ops.mesh.primitive_torus_add(
+            major_radius=LOOP_MAJOR,
+            minor_radius=LOOP_MINOR,
+            major_segments=48,
+            minor_segments=16,
+            location=(x, center_y, z),
+            rotation=(0.0, math.pi / 2, 0.0),
+        )
+        loop = bpy.context.active_object
+        loop.name = f"Loop_{i}"
+        loops.append(loop)
+    return bool_apply(bag, join(loops, "Loops"), "UNION")
 
 
 def speaker_cutter():
@@ -567,17 +564,27 @@ def _feather(e):
 
 
 def flatten_patch(obj):
-    """Flatten just the glass so the window is not a deep well in the ball."""
+    """One flat plane across the Core2's front, sitting on the bezel."""
+    half = CORE / 2.0
+    corner = 5.0
+    feather = 5.5
+    inner = half - corner
     bm = bmesh.new()
     bm.from_mesh(obj.data)
-    # Large enough that the whole screen, corners included, lands on the plane.
-    rx, rz = 32.0, 24.0
     for v in bm.verts:
-        if v.co.y < PAD_FRONT_Y - 2.0:
+        if v.co.y < PAD_FRONT_Y - 3.0:
             continue
-        t = _feather(math.hypot(v.co.x / rx, (v.co.z - SCREEN_Z) / rz))
-        if t is None:
+        qx = abs(v.co.x) - inner
+        qz = abs(v.co.z - DEVICE_Z) - inner
+        outside = math.hypot(max(qx, 0.0), max(qz, 0.0)) + min(max(qx, qz), 0.0) - corner
+        if outside > feather:
             continue
+        if outside <= 0.0:
+            t = 1.0
+        else:
+            u = outside / feather
+            s = 1.0 - u
+            t = s * s * (3.0 - 2.0 * s)
         v.co.y = v.co.y * (1.0 - t) + PAD_FRONT_Y * t
     bm.to_mesh(obj.data)
     bm.free()
@@ -591,7 +598,7 @@ def flatten_back(obj):
     plane = -(BELLY_RY - 2.6)
     rx, rz = 22.0, 24.0
     for v in bm.verts:
-        if v.co.z < 28.0 or v.co.z > 82.0 or v.co.y > plane:
+        if v.co.z < DEVICE_Z - 18.0 or v.co.z > DEVICE_Z + 18.0 or v.co.y > plane:
             continue
         t = _feather(math.hypot(v.co.x / rx, (v.co.z - DEVICE_Z) / rz))
         if t is None:
@@ -610,23 +617,8 @@ def build_shell():
     flatten_back(bag)
     report(bag, "flat patch")
 
-    # Loop sits on the back of the cuff, clear of the front/back seam.
-    _cuff_rx, cuff_ry = bag_radii(BAG_TOP - 4.0)
-    loop = bpy.ops.mesh.primitive_torus_add(
-        major_radius=6.0,
-        minor_radius=2.0,
-        major_segments=48,
-        minor_segments=16,
-        location=(0.0, -(cuff_ry + 1.6), BAG_TOP - 4.0),
-        rotation=(0.0, math.pi / 2, 0.0),
-    )
-    loop = bpy.context.active_object
-    loop.name = "Loop"
-    bag = bool_apply(bag, loop, "UNION")
-
-    logo = pixel_mark()
-    bag = bool_apply(bag, logo, "UNION")
-    report(bag, "with details")
+    bag = add_loops(bag)
+    report(bag, "loops")
 
     void = ellipse_solid("Void", sample_profile(void_radii, 5.0, 160.0, 1.8))
     # Keep the screen wall, but let the hollow meet the board pocket.
@@ -634,21 +626,6 @@ def build_shell():
     void = bool_apply(void, clip, "DIFFERENCE")
     bag = bool_apply(bag, void, "DIFFERENCE")
     report(bag, "hollow")
-
-    lip_outer = cube(
-        "LipOuter",
-        (SCREEN_W + 2 * LIP_T, LIP + 8.0, SCREEN_H + 2 * LIP_T),
-        (0.0, PAD_FRONT_Y + LIP / 2 - 2.5, SCREEN_Z),
-        radius=SCREEN_R + 1.4,
-    )
-    lip_inner = cube(
-        "LipInner",
-        (SCREEN_W + 0.6, LIP + 14.0, SCREEN_H + 0.6),
-        (0.0, PAD_FRONT_Y + LIP / 2 - 2.5, SCREEN_Z),
-        radius=SCREEN_R,
-    )
-    bag = bool_apply(bag, lip_outer, "UNION")
-    bag = bool_apply(bag, lip_inner, "DIFFERENCE")
 
     window = cube(
         "Window",
@@ -774,17 +751,19 @@ def build_door(axis_x):
 
 
 def build_skin():
+    """Thin color frame lying on the flat bezel, not a raised lip."""
+    thick = 0.7
     outer = cube(
         "SkinOuter",
-        (SCREEN_W + 2 * LIP_T + 8.0, 1.8, SCREEN_H + 2 * LIP_T + 8.0),
-        (0.0, PAD_FRONT_Y + LIP + 0.9, SCREEN_Z),
-        radius=SCREEN_R + 3.0,
+        (SCREEN_W + 6.0, thick, SCREEN_H + 6.0),
+        (0.0, PAD_FRONT_Y + thick / 2.0, SCREEN_Z),
+        radius=SCREEN_R + 2.2,
     )
     inner = cube(
         "SkinInner",
-        (SCREEN_W + 1.4, 6.0, SCREEN_H + 1.4),
-        (0.0, PAD_FRONT_Y + LIP + 0.9, SCREEN_Z),
-        radius=SCREEN_R + 0.4,
+        (SCREEN_W + 0.3, thick + 2.0, SCREEN_H + 0.3),
+        (0.0, PAD_FRONT_Y + thick / 2.0, SCREEN_Z),
+        radius=SCREEN_R,
     )
     skin = bool_apply(outer, inner, "DIFFERENCE")
     skin.name = "Skin"
@@ -795,7 +774,7 @@ def build_screen():
     screen = cube(
         "ScreenPreview",
         (SCREEN_W - 1.2, 0.6, SCREEN_H - 1.2),
-        (0.0, PAD_FRONT_Y - 0.4, SCREEN_Z),
+        (0.0, PAD_FRONT_Y - 0.35, SCREEN_Z),
         radius=max(1.0, SCREEN_R - 1.0),
     )
     return screen
@@ -869,13 +848,13 @@ def render_views(objects):
     bpy.context.collection.objects.link(cam)
     scene.camera = cam
 
-    target = (0.0, 0.0, 52.0)
+    target = (0.0, 0.0, 44.0)
     views = {
-        "front": ((0.0, 400.0, 52.0), target, 155),
-        "side": ((400.0, 10.0, 54.0), target, 170),
-        "back": ((0.0, -400.0, 56.0), target, 160),
-        "three-quarter": ((210.0, 230.0, 125.0), (0.0, 0.0, 52.0), 185),
-        "window": ((0.0, 180.0, SCREEN_Z), (0.0, PAD_FRONT_Y, SCREEN_Z), 70),
+        "front": ((0.0, 400.0, 44.0), target, 140),
+        "side": ((400.0, 20.0, 46.0), target, 175),
+        "back": ((0.0, -400.0, 46.0), target, 155),
+        "three-quarter": ((190.0, 210.0, 110.0), (0.0, 0.0, 44.0), 175),
+        "window": ((0.0, 180.0, SCREEN_Z), (0.0, PAD_FRONT_Y, SCREEN_Z), 78),
     }
 
     out_dir = os.path.join(HERE, "previews")

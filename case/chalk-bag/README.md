@@ -43,20 +43,22 @@ These are the answers from the case design questions. Nothing else is locked.
 27. Carabiner noted with the parts.
 28. The prAna photo and link are the shape reference.
 
+Later passes on the model: the pouch is a bit smaller, with a short cuff and no flared rim. The pixel mark is left off. The screen face is a flat plane on the Core2 bezel, with the glass cut out and the buttons covered. The back has two loops so they share the weight of the case.
+
 ## Parts
 
 | File | What it is |
 | --- | --- |
 | `build_case.py` | Rebuilds the model in Blender |
 | `climb-buddy-chalk-bag.blend` | The model, open this to keep sculpting |
-| `exports/front.stl` | Front half, with the lip, speaker mesh, power hole, reset hole, and USB hinge |
-| `exports/back.stl` | Back half, with the flat bottom and carabiner loop |
+| `exports/front.stl` | Front half, with the flush screen face, speaker mesh, power hole, reset hole, and USB hinge |
+| `exports/back.stl` | Back half, with the flat bottom and two carabiner loops |
 | `exports/usb-door.stl` | Hinged cover for the USB-C port |
-| `exports/colorway-skin.stl` | Separate frame around the screen, for a second filament |
+| `exports/colorway-skin.stl` | Thin frame that sits on the flat bezel, for a second filament |
 
 The cinch stays the rim of the bag. The hinge from the answers is the USB gate, not a lid on the mouth.
 
-The loop is for clipping the case onto a bag. It is not a climbing anchor and it will not hold a fall.
+The two loops share the weight of the case when it is clipped to a bag. They are not a climbing anchor and they will not hold a fall.
 
 ## Rebuild
 
@@ -74,7 +76,7 @@ No filament was chosen. PLA is fine for a first gift print. PETG takes chalk and
 - 3 perimeters
 - 25% infill or more
 - Front: seam face down on the bed, screen facing up
-- Back: flat bottom down. The loop up top may want support
+- Back: flat bottom down. The two loops stand off the back and may want support
 - USB door and skin: flat face down
 - Hinge pin: a short piece of 1.75 mm filament through the knuckles
 
@@ -82,8 +84,8 @@ The board pocket is the Core2 body, 54 × 54 × 16.5 mm, with 0.5 mm of room on 
 
 ## Assembly
 
-1. Set the Core2 in the front half, screen through the lip, buttons covered. Facing the screen, the USB door is on the left and the speaker mesh is on the right, same as the board standing upright.
+1. Set the Core2 in the front half. The flat face sits on the bezel, the glass shows through the opening, and the buttons stay covered. Facing the screen, the USB door is on the left and the speaker mesh is on the right, same as the board standing upright.
 2. Snap the back half on until the seam sits down.
 3. Pin the USB door with a filament stub.
-4. Clip the colorway skin over the lip if you printed one.
-5. Clip a small carabiner through the loop.
+4. Lay the colorway skin on the flat bezel if you printed one.
+5. Clip a small carabiner through the two loops. A strap can pass through both so they share the weight.
