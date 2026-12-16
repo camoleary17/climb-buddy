@@ -128,6 +128,8 @@ Logging can add at most 100 happiness in a day, and the meter stops at 100. A da
 
 The **HAPPY** meter is red at 30 or below, amber from 31 to 60, and green above 60. Sad is the grey place, with rain, and the climber slumped. Okay is a calm idle. Happy, they pace or bounce and a heart pops up. Energy starts at 100. Climbing and training spend it, a logged rest brings a lot back, and each new day brings a little. Below 35 the climber looks tired and a bubble asks **REST?**. A log still earns its points at any energy, including zero.
 
+With no sheet, cave, or Catch open, the bottom of the play scene shows **N ATT M SEND** for today and the last grade logged today when there is one.
+
 **STATS** is the record: stage, days together, climbs, sends, the streak, and this week's happiness. **PLAY** starts Catch. Holds drop for 25 seconds, and you tilt the board to run the climber along the pad. A hold scores 1 and a gold hold scores 3. The score lasts until the board restarts, and the pet's happiness stays as it was.
 
 From 9 pm to 7 am the place switches to its night picture, the climber sleeps at home, and an attempt or a send is a night climb in a headlamp. At 7 pm, if the day has nothing logged, the board calls: the screen lights, a short tune plays, the board buzzes, and the climber waves. Leave it alone and the screen dims after a minute, then the board sleeps after 90 seconds. A tap wakes it.

@@ -1721,6 +1721,8 @@ struct PlayScene {
   Bubble bubble;
   const GearArt *gear;
   LevelUp levelUp;
+  // "N ATT M SEND" plus the last grade logged today, when there is one.
+  char todayLine[40];
 };
 
 struct Scene {
@@ -2045,6 +2047,32 @@ bool clipInPlayfield(M5Canvas &canvas, const PlayScene &scene) {
   return inScene && !underPanel;
 }
 
+// The newest attempts + sends climbs are today's. A skip is not a grade.
+void formatTodayLine(char *buf, size_t n, int attempts, int sends, const History &h) {
+  char grade[8] = "";
+  int pending = attempts + sends;
+  for (int row = 0; row < historyRows(h) && pending > 0 && grade[0] == 0; row++) {
+    int session = historySessionAt(h, row);
+    if (session < 0) {
+      break;
+    }
+    const HistSession &s = h.sessions[session];
+    for (int i = (int)s.kept - 1; i >= 0 && pending > 0 && grade[0] == 0; i--) {
+      uint8_t climb = h.climbs[s.from + i];
+      pending--;
+      if (climbSkipped(climb)) {
+        continue;
+      }
+      gradeName(climbIsRope(climb), climbIndex(climb), grade, sizeof(grade));
+    }
+  }
+  if (grade[0]) {
+    snprintf(buf, n, "%d ATT %d SEND %s", attempts, sends, grade);
+  } else {
+    snprintf(buf, n, "%d ATT %d SEND", attempts, sends);
+  }
+}
+
 void drawPlay(M5Canvas &canvas, const PlayScene &scene) {
   canvas.pushImage(0, kSceneTop, kBgW, kBgH, scene.backdrop);
   if (scene.ambience.on) {
@@ -2091,6 +2119,9 @@ void drawPlay(M5Canvas &canvas, const PlayScene &scene) {
   }
   if (scene.energy.on) {
     drawEnergyGauge(canvas, scene.energy);
+  }
+  if (scene.overlay.kind == kOverlayNone && scene.todayLine[0]) {
+    drawPx(canvas, 8, kButtonY - kGlyphPx, scene.todayLine, 1, kPaper);
   }
   if (clipInPlayfield(canvas, scene)) {
     return;
@@ -2348,6 +2379,14 @@ void addEnergyDamage(Damage &damage, const PlayScene &was, const PlayScene &now)
   }
 }
 
+Rect todayLineRect(const char *text) {
+  int chars = text ? (int)strlen(text) : 0;
+  if (chars <= 0) {
+    return kNoRect;
+  }
+  return {8, kButtonY - kGlyphPx, chars * kGlyphPx + kShadowPx, kGlyphPx};
+}
+
 void addPlayDamage(Damage &damage, const PlayScene &was, const PlayScene &now) {
   if (was.who != now.who) {
     addDamage(damage, kWholeScreen);
@@ -2429,6 +2468,10 @@ void addPlayDamage(Damage &damage, const PlayScene &was, const PlayScene &now) {
     } else if (was.buttons.pressed != now.buttons.pressed) {
       addDamage(damage, buttonRect(was.buttons.pressed));
       addDamage(damage, buttonRect(now.buttons.pressed));
+    }
+    if (strcmp(was.todayLine, now.todayLine) != 0 || was.overlay.kind != now.overlay.kind) {
+      addSceneDamage(damage, now, todayLineRect(was.todayLine));
+      addSceneDamage(damage, now, todayLineRect(now.todayLine));
     }
   }
 }

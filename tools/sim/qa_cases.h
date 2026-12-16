@@ -21,6 +21,8 @@ std::vector<Scenario> inEitherSlotOrder(std::initializer_list<Scenario> cases)
   return all;
 }
 
+#include "qa_home.h"
+
 // Version 1 saved one pet, the climber's.
 std::vector<uint8_t> v1Save(const Pet &p)
 {
@@ -1100,6 +1102,7 @@ std::vector<Scenario> qaCases(void)
       wait(1500), expectTone(true), expectBuzz(true), bubble, expectNvs("lastCall", 20261204),
     }},
   };
+  addHomeCases(cases);
   std::vector<Scenario> callsFromSleep = {
     {"at-7-pm-a-climber-with-nothing-logged-calls", kipAt1858, {
       wait(500), expectTone(false), expectBuzz(false), wait(119000), expectAsleep(true), wait(1500), expectAsleep(false),
