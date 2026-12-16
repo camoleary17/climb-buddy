@@ -2,8 +2,13 @@
 
 A chalk-bag case for the M5Stack Core2. The model is built in Blender. The `.stl` files in `exports/` open in a slicer (PrusaSlicer, Bambu Studio, OrcaSlicer, Cura, or whatever your printer uses).
 
-The shape reference is the prAna Originals chalk bag. The photos in `reference/` are the silhouette: a round soft pouch, a gathered neck, a short cuff, and a bottom flat enough to sit.
+The shape reference is the prAna Originals chalk bag. The photos in `reference/` are the silhouette: a round body, a short cuff, and two loops on the upper rim for the belt.
 
+- `reference/prana-striped-side.png`
+- `reference/prana-back-loops.png`
+- `reference/prana-top.png`
+- `reference/prana-worn-striped.png`
+- `reference/prana-worn-back.png`
 - `reference/prana-front-pink.jpg`
 - `reference/prana-side-pink.jpg`
 - `reference/prana-front-mustard.jpg`
@@ -43,7 +48,7 @@ These are the answers from the case design questions. Nothing else is locked.
 27. Carabiner noted with the parts.
 28. The prAna photo and link are the shape reference.
 
-Later passes on the model: the pouch is a bit smaller, with a short cuff and no flared rim. The pixel mark is left off. The screen face is a flat plane on the Core2 bezel, with the glass cut out and the buttons covered. The back has two loops so they share the weight of the case.
+Later passes on the model: the body is a round ball with a short cuff, not a straight-sided pot. The pixel mark is left off. The screen face is a flat plane on the Core2 bezel, with the glass cut out and the buttons covered. Two loops sit on the upper rim so a strap can pass through both.
 
 ## Parts
 
@@ -52,7 +57,7 @@ Later passes on the model: the pouch is a bit smaller, with a short cuff and no 
 | `build_case.py` | Rebuilds the model in Blender |
 | `climb-buddy-chalk-bag.blend` | The model, open this to keep sculpting |
 | `exports/front.stl` | Front half, with the flush screen face, speaker mesh, power hole, reset hole, and USB hinge |
-| `exports/back.stl` | Back half, with the flat bottom and two carabiner loops |
+| `exports/back.stl` | Back half, with the flat bottom and two loops on the upper rim |
 | `exports/usb-door.stl` | Hinged cover for the USB-C port |
 | `exports/colorway-skin.stl` | Thin frame that sits on the flat bezel, for a second filament |
 
@@ -76,7 +81,7 @@ No filament was chosen. PLA is fine for a first gift print. PETG takes chalk and
 - 3 perimeters
 - 25% infill or more
 - Front: seam face down on the bed, screen facing up
-- Back: flat bottom down. The two loops stand off the back and may want support
+- Back: flat bottom down. The two rim loops may want support
 - USB door and skin: flat face down
 - Hinge pin: a short piece of 1.75 mm filament through the knuckles
 

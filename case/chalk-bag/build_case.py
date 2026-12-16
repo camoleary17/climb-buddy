@@ -7,8 +7,8 @@
 # The script writes climb-buddy-chalk-bag.blend, print-ready STLs, and previews.
 #
 # Shape and features follow Cameron's answers on the case-files chat, plus the
-# later passes: smaller pouch, no pixel mark, two back loops, screen face flush
-# on the Core2 bezel. Roundish prAna-style chalk bag, flat bottom, mesh holes,
+# later passes: round ball with a short cuff, no pixel mark, two loops on the
+# upper rim, screen face flush on the Core2 bezel. Flat bottom, mesh holes,
 # power and reset reachable closed, USB hinge gate, snap-fit two piece,
 # stock battery, no SD door, separate colorway skin.
 
@@ -40,8 +40,8 @@ SCREEN_H = 31.0
 SCREEN_R = 3.2
 SCREEN_SHIFT = 6.5
 
-# Device sits in the chubby part of the pouch.
-DEVICE_Z = 42.0
+# Device sits in the middle of the round body.
+DEVICE_Z = 46.0
 SCREEN_Z = DEVICE_Z + SCREEN_SHIFT
 
 # Screen patch. Only the glass is pulled flat.
@@ -57,29 +57,22 @@ SEAM_Y = 0.0
 # left and the speaker on the right, so USB is +X and the speaker is -X.
 USB_SIGN = 1.0
 
-# Shorter than the jar-shaped pass. Radii are half width (x) and half depth (y).
-# The belly stays full across the whole Core2, then gathers into a cuff with
-# no flared rim.
-BELLY_RY = 45.0
-POUCH_N = 2.3
-BAG_TOP = 92.0
-# (z, radius_x, radius_y)
-POUCH_KEYS = [
-    (0.0, 40.0, 30.0),
-    (12.0, 52.0, 44.0),
-    (28.0, 53.0, 45.0),
-    (56.0, 53.0, 45.0),
-    (74.0, 52.0, 44.0),
-    (84.0, 40.0, 33.0),
-    (BAG_TOP, 34.0, 28.0),
-]
+# A ball, like the prAna body, with a short cuff on top. Width follows a
+# circle so the outline is round instead of a straight-sided pot. Depth
+# stays full across the Core2, then gathers into the cuff.
+BELLY_RY = 54.0
+POUCH_N = 2.15
+BALL_RX = 52.0
+BALL_CZ = 46.0
+BALL_RY = 54.0
+RY_SPAN = 78.0
+CUFF_Z = 78.0
+BAG_TOP = 96.0
+CUFF_RX = 37.0
+CUFF_RY = 32.0
 
-# Two loops on the upper back. Hole axis is left-right, so a strap can
-# pass through both. Cross-section is 6 mm so each loop carries weight.
-LOOP_MAJOR = 8.5
-LOOP_MINOR = 3.0
-LOOP_EMBED = 2.8
-LOOP_SPAN = 16.0
+# Two loops on the upper rim, hole along X so a strap passes through both.
+LOOP_SPAN = 15.0
 
 
 def smoother(t):
@@ -92,32 +85,14 @@ def lerp(a, b, t):
 
 
 def bag_radii(z):
-    """Outside of the pouch. One smooth curve, so the shell is not ribbed."""
-    keys = POUCH_KEYS
-    if z <= keys[0][0]:
-        return keys[0][1], keys[0][2]
-    if z >= keys[-1][0]:
-        return keys[-1][1], keys[-1][2]
-    for i in range(len(keys) - 1):
-        if keys[i][0] <= z <= keys[i + 1][0]:
-            i0 = max(0, i - 1)
-            i1 = i
-            i2 = i + 1
-            i3 = min(len(keys) - 1, i + 2)
-            span = keys[i2][0] - keys[i1][0]
-            t = 0.0 if span <= 0 else (z - keys[i1][0]) / span
-
-            def component(k):
-                a, b, c, d = keys[i0][k], keys[i1][k], keys[i2][k], keys[i3][k]
-                return 0.5 * (
-                    (2.0 * b)
-                    + (-a + c) * t
-                    + (2.0 * a - 5.0 * b + 4.0 * c - d) * t * t
-                    + (-a + 3.0 * b - 3.0 * c + d) * t * t * t
-                )
-
-            return max(component(1), 4.0), max(component(2), 4.0)
-    return keys[-1][1], keys[-1][2]
+    """Circle in front view, then a short cuff. No straight pot sides."""
+    dz = z - BALL_CZ
+    rx = math.sqrt(max(BALL_RX * BALL_RX - dz * dz, 16.0))
+    ry = BALL_RY * math.sqrt(max(1.0 - (dz * dz) / (RY_SPAN * RY_SPAN), 0.2))
+    if z <= CUFF_Z:
+        return rx, ry
+    t = smoother(min((z - CUFF_Z) / 10.0, 1.0))
+    return lerp(rx, CUFF_RX, t), lerp(ry, CUFF_RY, t)
 
 
 def void_radii(z):
@@ -493,32 +468,21 @@ def make_material(name, color, rough=0.52, emit=0.0):
 
 
 def add_loops(bag):
-    """Two loops on the upper back, sunk into the wall so the joint is thick."""
-    z = DEVICE_Z + 26.0
-    rx, ry = bag_radii(z)
+    """Two loops on the upper rim. The hole runs left-right for a strap."""
+    z = BAG_TOP - 6.0
+    rx, ry = bag_radii(min(z, BAG_TOP))
+    # Short loops on the rim. Opening is 5 mm deep and 8 mm tall.
+    outer_size = (11.0, 12.0, 16.0)
+    inner_size = (18.0, 5.0, 8.0)
     loops = []
     for i, x in enumerate((-LOOP_SPAN, LOOP_SPAN)):
         ax = abs(x) / max(rx, 0.1)
-        if ax >= 1.0:
-            y_surf = -ry * 0.5
-        else:
-            y_surf = -ry * (1.0 - ax ** POUCH_N) ** (1.0 / POUCH_N)
-        center_y = y_surf + LOOP_EMBED - LOOP_MAJOR - LOOP_MINOR
-        print(
-            f"loop {i} x={x:.1f} z={z:.1f} surface_y={y_surf:.1f} "
-            f"center_y={center_y:.1f}"
-        )
-        bpy.ops.mesh.primitive_torus_add(
-            major_radius=LOOP_MAJOR,
-            minor_radius=LOOP_MINOR,
-            major_segments=48,
-            minor_segments=16,
-            location=(x, center_y, z),
-            rotation=(0.0, math.pi / 2, 0.0),
-        )
-        loop = bpy.context.active_object
-        loop.name = f"Loop_{i}"
-        loops.append(loop)
+        y_surf = -ry * (1.0 - ax ** POUCH_N) ** (1.0 / POUCH_N)
+        center_y = y_surf - outer_size[1] / 2.0 + 3.5
+        print(f"loop {i} x={x:.1f} z={z:.1f} surface_y={y_surf:.1f} center_y={center_y:.1f}")
+        outer = cube(f"LoopO_{i}", outer_size, (x, center_y, z), radius=3.4)
+        inner = cube(f"LoopI_{i}", inner_size, (x, center_y, z), radius=2.2)
+        loops.append(bool_apply(outer, inner, "DIFFERENCE"))
     return bool_apply(bag, join(loops, "Loops"), "UNION")
 
 
@@ -595,8 +559,8 @@ def flatten_back(obj):
     """Shave a few millimetres off the mid-back. Deeper than that opens a hole."""
     bm = bmesh.new()
     bm.from_mesh(obj.data)
-    plane = -(BELLY_RY - 2.6)
-    rx, rz = 22.0, 24.0
+    plane = -(BELLY_RY - 1.6)
+    rx, rz = 16.0, 14.0
     for v in bm.verts:
         if v.co.z < DEVICE_Z - 18.0 or v.co.z > DEVICE_Z + 18.0 or v.co.y > plane:
             continue
@@ -663,12 +627,12 @@ def build_shell():
         (USB_SIGN * 30.0, port_y, DEVICE_Z - 6.0),
         radius=1.6,
     )
-    # Bottom edge: reset.
+    # Bottom of the board. The hole leaves through the base, not the front curve.
     reset = cylinder(
         "Reset",
-        radius=3.4,
-        depth=70.0,
-        loc=(6.0, CAVITY_FRONT_Y - 8.0, DEVICE_Z - 34.0),
+        radius=3.2,
+        depth=24.0,
+        loc=(6.0, 16.0, 12.0),
         axis="Z",
     )
     bag = bool_apply(bag, power, "DIFFERENCE")
@@ -848,12 +812,12 @@ def render_views(objects):
     bpy.context.collection.objects.link(cam)
     scene.camera = cam
 
-    target = (0.0, 0.0, 44.0)
+    target = (0.0, 0.0, 48.0)
     views = {
-        "front": ((0.0, 400.0, 44.0), target, 140),
-        "side": ((400.0, 20.0, 46.0), target, 175),
-        "back": ((0.0, -400.0, 46.0), target, 155),
-        "three-quarter": ((190.0, 210.0, 110.0), (0.0, 0.0, 44.0), 175),
+        "front": ((0.0, 400.0, 48.0), target, 165),
+        "side": ((400.0, 10.0, 50.0), target, 210),
+        "back": ((0.0, -400.0, 52.0), target, 175),
+        "three-quarter": ((200.0, 220.0, 120.0), (0.0, 0.0, 48.0), 210),
         "window": ((0.0, 180.0, SCREEN_Z), (0.0, PAD_FRONT_Y, SCREEN_Z), 78),
     }
 
