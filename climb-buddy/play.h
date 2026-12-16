@@ -656,6 +656,25 @@ void formatWhenFull(char *buf, size_t n, int year, int month, int day, int hour,
 
 // On the HAPPY line: 4px after the word, and the number starts 4px after it.
 const Rect kHappyTrack = {88, 4, 46, 8};
+const int kBatteryMarkW = 6;
+const int kBatteryMarkH = 8;
+
+// A 6 by 8 block on the top line, in the gap between the widest happiness
+// number ("100", three glyphs) and the longest climber name. "100%" is four
+// glyphs at this scale's smaller size, 32px, and does not fit in that gap.
+Rect batteryMarkRect() {
+  int numberRight = kHappyTrack.x + kHappyTrack.w + 4 + 3 * kGlyphPx * kStatusScale;
+  int nameLeft = kScreenW;
+  for (int i = 0; i < kCharacterCount; i++) {
+    int left = kScreenW - 4 - (int)strlen(kCharacters[i].name) * kGlyphPx * kStatusScale;
+    if (left < nameLeft) {
+      nameLeft = left;
+    }
+  }
+  int x = numberRight + (nameLeft - numberRight - kBatteryMarkW) / 2;
+  int y = (kStatusLine - kBatteryMarkH) / 2;
+  return {x, y, kBatteryMarkW, kBatteryMarkH};
+}
 
 void drawStatus(M5Canvas &canvas, const Character &who, int happiness, int month, int day, int hour, int minute) {
   canvas.fillRect(0, 0, kScreenW, kStatusH, kInk);
@@ -673,6 +692,12 @@ void drawStatus(M5Canvas &canvas, const Character &who, int happiness, int month
   char number[8];
   snprintf(number, sizeof(number), "%d", happiness);
   drawPx(canvas, track.x + track.w + 4, line1, number, kStatusScale, kPaper);
+
+  // Same bands as the meter: red at 30 or below, amber through 60, green above.
+  // The Core2's getter is already the AXP192 percentage. This only reads it.
+  Rect battery = batteryMarkRect();
+  int level = M5.Power.getBatteryLevel();
+  canvas.fillRect(battery.x, battery.y, battery.w, battery.h, fills[moodFromHappiness(level)]);
 
   int nameX = kScreenW - 4 - pxWidth(canvas, who.name, kStatusScale);
   drawPx(canvas, nameX, line1, who.name, kStatusScale, kName);
@@ -2228,7 +2253,7 @@ const int kLampDamage = 2 * kMovedDamage;
 const int kCallDamage = kMovedDamage;
 const int kPopDamage = kMovedDamage;
 const int kChipDamage = 1;
-const int kStatusDamage = 1;
+const int kStatusDamage = 2;
 const int kPanelDamage = kMovedDamage + sizeof(kClockSteppers) / sizeof(kClockSteppers[0]);
 const int kButtonDamage = kMovedDamage;
 const int kEnergyDamage = 1 + 2 * kMovedDamage;
@@ -2447,6 +2472,18 @@ Rect todayLineRect(const char *text) {
 
 void addWeekDamage(Damage &damage, const PlayScene &was, const PlayScene &now);
 
+// The level is not a PlayScene field. A change of color has to reach the
+// panel on the partial build, the same way the week row does.
+void addBatteryDamage(Damage &damage) {
+  static int shown = -1;
+  int mood = moodFromHappiness(M5.Power.getBatteryLevel());
+  if (shown == mood) {
+    return;
+  }
+  shown = mood;
+  addDamage(damage, batteryMarkRect());
+}
+
 void addPlayDamage(Damage &damage, const PlayScene &was, const PlayScene &now) {
   if (was.who != now.who) {
     addDamage(damage, kWholeScreen);
@@ -2534,6 +2571,7 @@ void addPlayDamage(Damage &damage, const PlayScene &was, const PlayScene &now) {
       addSceneDamage(damage, now, todayLineRect(now.todayLine));
     }
   }
+  addBatteryDamage(damage);
   addWeekDamage(damage, was, now);
 }
 
