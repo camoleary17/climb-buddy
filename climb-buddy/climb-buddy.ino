@@ -5,7 +5,8 @@
   Tap Attempt or Send, then a grade or Skip, to log one.
   Tap the climber to pet it.
   Tap Log for warm-up, training, endurance, rest, the session, climber, clock,
-  stats, play, and history.
+  stats, play, and history. While history is open the middle button reads
+  EXPORT and writes those sessions to the serial port.
   Tap TRAINING to log it and open the hangboard: seven seconds on, three off, until BACK.
   The session sheet shows the counts. END SESSION asks before they start over.
   BACK leaves them.
@@ -27,6 +28,7 @@
 #include "trace.h"
 #include "rest.h"
 #include "hang.h"
+#include "export.h"
 
 History history;
 History undoHistory;
@@ -655,7 +657,8 @@ Held heldAt(int x, int y) {
     } else if (overlay == kOverlayGrade && button == BarButton::Log) {
       h.part = HeldPart::Grade;
       h.index = kGradeSkip;
-    } else if (overlay == kOverlayNone || (overlay == kOverlayLog && button == BarButton::Log)) {
+    } else if (overlay == kOverlayNone ||
+               ((overlay == kOverlayLog || overlay == kOverlayHistory) && button == BarButton::Log)) {
       h.part = HeldPart::Bar;
       h.bar = button;
     }
@@ -705,7 +708,9 @@ void release(const Held &h) {
     if (h.bar == BarButton::Attempt) {
       openGrade(false);
     } else if (h.bar == BarButton::Log) {
-      if (overlay == kOverlayLog) {
+      if (overlay == kOverlayHistory) {
+        exportToSerial(history);
+      } else if (overlay == kOverlayLog) {
         overlay = kOverlayNone;
       } else {
         overlay = kOverlayLog;
