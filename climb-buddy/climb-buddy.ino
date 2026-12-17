@@ -273,15 +273,24 @@ void logAct(LogKind kind, int act, int scale) {
   undoSince = millis();
   int got = applyLog(pet, kind, today);
   // Before the climb is stored. A send with no tries of this grade is a flash.
+  // A real grade strictly above the record for this discipline is a new best.
+  // A record of -1 means there is no best yet. historyAdd stores the hard
+  // grade, so both questions use the history from before that call.
+  bool rope = gradeRope != 0;
   bool flash = kind == LogKind::Send && pendingGrade != kGradeSkip &&
-               historySameTries(history, gradeRope != 0, pendingGrade) == 0;
+               historySameTries(history, rope, pendingGrade) == 0;
+  bool best = kind == LogKind::Send && beatsPersonalBest(history, rope, pendingGrade);
   if (kind == LogKind::Attempt || kind == LogKind::Send) {
-    historyAdd(history, kind == LogKind::Send, gradeRope != 0, pendingGrade, pet.progress.ymd);
+    historyAdd(history, kind == LogKind::Send, rope, pendingGrade, pet.progress.ymd);
   }
   // A reward of 0, such as a rest, earns nothing, so it does not float MAX.
-  // A flash still earns its points. The pop says FLASH instead of the number.
+  // A flash still earns its points and says FLASH, even when it is also a
+  // new best. Any other new best says PB. The points still apply. A capped
+  // send, flash or new best, says MAX.
   if (flash && got > 0) {
     startPop(kPopFlash, got, scale);
+  } else if (best && got > 0) {
+    startPop(kPopBest, got, scale);
   } else if (got > 0) {
     startPop(kPopPoints, got, scale);
   } else if (logGain(kind) > 0) {

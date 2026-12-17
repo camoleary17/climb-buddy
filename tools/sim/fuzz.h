@@ -1258,10 +1258,15 @@ namespace fuzz
             [&] { return str("a log of %s from %s left %s, want %s", c.name, describe(b).c_str(), describe(a).c_str(), describe(want).c_str()); });
       int got = earned(rolled, c);
       const Pop &pop = shown.play.pop;
-      // logAct asks before historyAdd, so the snapshot is the tries the send saw.
+      // logAct asks before historyAdd. undoHistory is that snapshot: the tries
+      // the send saw, and the record personalBest still holds. A flash says
+      // FLASH. A new best that is not a flash says PB. A capped send says MAX.
+      bool rope = gradeRope != 0;
       bool flash = c.run == &Session::sends && pendingGrade != kGradeSkip && got > 0 &&
-                   historySameTries(undoHistory, gradeRope != 0, pendingGrade) == 0;
-      int wantKind = flash ? kPopFlash : (got > 0 ? kPopPoints : (c.gain > 0 ? kPopMax : kPopNone));
+                   historySameTries(undoHistory, rope, pendingGrade) == 0;
+      bool best = !flash && c.run == &Session::sends && got > 0 &&
+                  beatsPersonalBest(undoHistory, rope, pendingGrade);
+      int wantKind = flash ? kPopFlash : (best ? kPopBest : (got > 0 ? kPopPoints : (c.gain > 0 ? kPopMax : kPopNone)));
       check("log-pop", pop.kind == wantKind && (wantKind == kPopNone || pop.points == got),
             [&] { return str("a log that earned %d floats pop kind %d with %d points", got, pop.kind, pop.points); });
       bool raises = want.growth.stage > rolled.growth.stage;

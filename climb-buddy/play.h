@@ -1586,6 +1586,7 @@ const int kPopMax = 2;
 const int kPopUndone = 3;
 const int kPopHearts = 4;
 const int kPopFlash = 5;
+const int kPopBest = 6;
 
 struct Pop {
   int kind;
@@ -1610,6 +1611,8 @@ void popText(const Pop &pop, char *buf, size_t n) {
     snprintf(buf, n, "+%d", pop.points);
   } else if (pop.kind == kPopFlash) {
     snprintf(buf, n, "FLASH");
+  } else if (pop.kind == kPopBest) {
+    snprintf(buf, n, "PB");
   } else {
     snprintf(buf, n, pop.kind == kPopMax ? "MAX" : "UNDONE");
   }

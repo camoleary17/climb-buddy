@@ -33,3 +33,15 @@ inline PersonalBest personalBest(const History &h) {
   }
   return best;
 }
+
+// A send of index beats the record for that discipline in h. Ask with the
+// history from before historyAdd, which stores the hard grade. A skip, or an
+// index outside the list, is not a grade. The record is -1 when that
+// discipline has no best yet, so any real grade beats it.
+inline bool beatsPersonalBest(const History &h, bool rope, int index) {
+  if (index == kGradeSkip || index < 0 || index >= gradeCount(rope)) {
+    return false;
+  }
+  PersonalBest best = personalBest(h);
+  return index > (rope ? best.rope : best.boulder);
+}
