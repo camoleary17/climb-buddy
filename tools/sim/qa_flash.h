@@ -85,9 +85,11 @@ inline void addFlashCases(std::vector<Scenario> &cases) {
     expectNvs("dS", 1), expectNvs("dA", 0), expectNvs("happy", 60),
   }});
 
+  // The send had a try, so it is not a flash. With no earlier best it is a
+  // new best, and the pop says PB. The points still apply.
   cases.push_back({"a-v4-send-after-an-attempt-keeps-the-points", kip, join({attemptV4, {
     tap("send.only"), wait(250), tapLabel("V4"), wait(300),
-    expectNoText("FLASH"), expectText("+10"),
+    expectNoText("FLASH"), expectText("PB"), expectNoText("+10"),
     expectNvs("dA", 1), expectNvs("dS", 1), expectNvs("happy", 62),
   }})});
 

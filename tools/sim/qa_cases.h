@@ -71,6 +71,9 @@ std::vector<uint8_t> v1Save(const Pet &p)
 #if __has_include("qa_hang.h")
 #include "qa_hang.h"
 #endif
+#if __has_include("qa_best.h")
+#include "qa_best.h"
+#endif
 
 std::vector<Scenario> qaCases(void)
 {
@@ -1495,6 +1498,9 @@ std::vector<Scenario> qaCases(void)
 #endif
 #if __has_include("qa_hang.h")
   addHangCases(cases);
+#endif
+#if __has_include("qa_best.h")
+  addBestCases(cases);
 #endif
   return cases;
 }
