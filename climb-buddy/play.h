@@ -850,11 +850,19 @@ Rect buttonRect(BarButton button) {
 }
 
 // Under the log sheet only CLOSE works. Under the grade sheet CANCEL and SKIP
-// work, and SEND stays dim. Under the other sheets none do.
+// work, and SEND stays dim. Under the history sheet only EXPORT works.
+// Under the other sheets none do.
 void drawButtons(M5Canvas &canvas, int theme, int overlay, BarButton pressed) {
   const BarButton buttons[] = {BarButton::Attempt, BarButton::Log, BarButton::Send};
   const char *left = overlay == kOverlayGrade ? "CANCEL" : "ATTEMPT";
-  const char *mid = overlay == kOverlayGrade ? "SKIP" : overlay == kOverlayLog ? "CLOSE" : "LOG";
+  const char *mid = "LOG";
+  if (overlay == kOverlayGrade) {
+    mid = "SKIP";
+  } else if (overlay == kOverlayLog) {
+    mid = "CLOSE";
+  } else if (overlay == kOverlayHistory) {
+    mid = "EXPORT";
+  }
   const char *labels[] = {left, mid, "SEND"};
   canvas.fillRect(0, kButtonY, kScreenW, kScreenH - kButtonY, kInk);
   for (int i = 0; i < 3; i++) {
@@ -862,7 +870,8 @@ void drawButtons(M5Canvas &canvas, int theme, int overlay, BarButton pressed) {
     bool skip = overlay == kOverlayGrade && buttons[i] == BarButton::Log;
     bool cancel = overlay == kOverlayGrade && buttons[i] == BarButton::Attempt;
     drawRockButton(canvas, theme, r.x, r.y, r.w, r.h, labels[i], pressed == buttons[i], skip ? kName : 0);
-    bool works = overlay == kOverlayNone || (overlay == kOverlayLog && buttons[i] == BarButton::Log) || skip || cancel;
+    bool historyExport = overlay == kOverlayHistory && buttons[i] == BarButton::Log;
+    bool works = overlay == kOverlayNone || (overlay == kOverlayLog && buttons[i] == BarButton::Log) || skip || cancel || historyExport;
     if (!works) {
       canvas.fillRectAlpha(r.x, r.y, r.w, r.h, 150, kInk);
     }

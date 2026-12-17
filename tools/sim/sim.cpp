@@ -278,7 +278,7 @@ namespace sim
     exit(2);
   }
 
-  enum class Op { Wait, Tap, Hold, Slide, Rest, Lift, Nudge, Label, Shot, ExpectText, ExpectNoText, ExpectDimmedText, ExpectNvs, ExpectStored, ExpectPixel, ExpectColorIn, ExpectNoColorIn, Reboot, SetRtc, SetBattery, DrainClockBattery, StallAcrossWrap, StallBeforeLastNote, RtcTurnsAtSleepIn, WaitForSleepTimer, Store, EraseStored, CutPower, CutPowerAfterClockWrite, Tilt, ImuReads, ExpectTone, ExpectToneCut, ExpectBuzz, ExpectBacklight, ExpectAsleep, TapLabel };
+  enum class Op { Wait, Tap, Hold, Slide, Rest, Lift, Nudge, Label, Shot, ExpectText, ExpectNoText, ExpectDimmedText, ExpectNvs, ExpectStored, ExpectPixel, ExpectColorIn, ExpectNoColorIn, Reboot, SetRtc, SetBattery, DrainClockBattery, StallAcrossWrap, StallBeforeLastNote, RtcTurnsAtSleepIn, WaitForSleepTimer, Store, EraseStored, CutPower, CutPowerAfterClockWrite, Tilt, ImuReads, ExpectTone, ExpectToneCut, ExpectBuzz, ExpectBacklight, ExpectAsleep, TapLabel, ExpectSerial };
 
   struct Action
   {
@@ -398,6 +398,8 @@ namespace sim
   // The backlight's level now, 0 to 255. It reads 0 while the panel sleeps.
   Action expectBacklight(int level) { return {Op::ExpectBacklight, 0, nullptr, nullptr, {level}}; }
   Action expectAsleep(bool asleep) { return {Op::ExpectAsleep, 0, nullptr, nullptr, {asleep}}; }
+  // The serial dump captured since the scenario started. Passes when that text contains text.
+  Action expectSerial(const char *text) { return {Op::ExpectSerial, 0, text}; }
   // Taps the middle of the words text wherever they show on screen. Where
   // they do not, it only waits as long as the tap would have taken.
   Action tapLabel(const char *text) { return {Op::TapLabel, 90, text}; }
@@ -1892,6 +1894,12 @@ namespace qa
       saw = rec.asleep ? "asleep" : "awake";
       ok = rec.asleep == (a.n[0] != 0);
     }
+    else if (a.op == Op::ExpectSerial)
+    {
+      snprintf(want, sizeof(want), "expectSerial(\"%s\")", a.arg);
+      ok = a.arg && Serial.captured.find(a.arg) != std::string::npos;
+      saw = Serial.captured.empty() ? std::string("(empty serial)") : Serial.captured;
+    }
     if (ok) { return; }
     rec.shot("fail");
     printf("%s step %zu: %s\n", rec.scenario.c_str(), step + 1, want);
@@ -2174,6 +2182,8 @@ int main(int argc, char **argv)
     rec.captureOut = captureOut;
   }
   sim::active = &rec;
+  // The CSV dump lands in Serial.captured. Each scenario starts from empty.
+  Serial.clearCapture();
   if (pick->fuzzSeed) { return fuzz::run(rec, pick->fuzzSeed, resume, from); }
 
   if (resume.empty())

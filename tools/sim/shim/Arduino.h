@@ -1,7 +1,8 @@
-// Host stand-in for the parts of the ESP32 Arduino core that climb-buddy/trace.h uses, used only by tools/sim.
+// Host stand-in for the parts of the ESP32 Arduino core the sketch uses, used only by tools/sim.
 //
-// Serial prints to stderr. micros() reads the host clock, so paint times show which paints cost more,
-// not how long the Core2 takes. The heap, PSRAM, and stack queries have nothing to measure here and return 0.
+// Serial.printf prints to stderr. Serial.write appends to a string the tests read, and does not
+// print. micros() reads the host clock, so paint times show which paints cost more, not how long
+// the Core2 takes. The heap, PSRAM, and stack queries have nothing to measure here and return 0.
 #pragma once
 
 #include <chrono>
@@ -9,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <string>
 
 #define ARDUINO_BOARD "sim"
 
@@ -22,8 +24,16 @@ inline uint32_t micros(void)
 
 struct HostSerial
 {
+  std::string captured;
+
   size_t setTxBufferSize(size_t size) { return size; }
   void begin(unsigned long) {}
+  void clearCapture(void) { captured.clear(); }
+  size_t write(const uint8_t *bytes, size_t n)
+  {
+    if (bytes != nullptr && n > 0) { captured.append(reinterpret_cast<const char *>(bytes), n); }
+    return n;
+  }
   size_t printf(const char *format, ...)
   {
     va_list args;

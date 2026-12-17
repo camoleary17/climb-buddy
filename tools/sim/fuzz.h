@@ -602,6 +602,7 @@ namespace fuzz
     else if (overlay == kOverlayHistory)
     {
       all.push_back(chipTouchRect(backChipRect()));
+      all.push_back(buttonRect(BarButton::Log));
       Rect window = historyWindowRect();
       int rows = historyRows(history);
       for (int i = 0; i < rows; ++i)
@@ -982,7 +983,8 @@ namespace fuzz
     bool play = screen == Screen::Play;
     switch (h.part)
     {
-    case HeldPart::Bar: return play && (overlay == kOverlayNone || (overlay == kOverlayLog && h.bar == BarButton::Log));
+    case HeldPart::Bar:
+      return play && (overlay == kOverlayNone || ((overlay == kOverlayLog || overlay == kOverlayHistory) && h.bar == BarButton::Log));
     case HeldPart::Log: return play && overlay == kOverlayLog;
     case HeldPart::Summary: return play && overlay == kOverlaySummary;
     case HeldPart::Clock: return play && overlay == kOverlayClock;
