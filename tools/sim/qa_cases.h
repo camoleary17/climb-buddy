@@ -59,6 +59,9 @@ std::vector<uint8_t> v1Save(const Pet &p)
 #if __has_include("qa_pyramid.h")
 #include "qa_pyramid.h"
 #endif
+#if __has_include("qa_resttimer.h")
+#include "qa_resttimer.h"
+#endif
 
 std::vector<Scenario> qaCases(void)
 {
@@ -1469,6 +1472,9 @@ std::vector<Scenario> qaCases(void)
 #endif
 #if __has_include("qa_pyramid.h")
   addPyramidCases(cases);
+#endif
+#if __has_include("qa_resttimer.h")
+  addRestTimerCases(cases);
 #endif
   return cases;
 }
