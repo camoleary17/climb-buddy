@@ -92,10 +92,10 @@ inline void addExportCases(std::vector<Scenario> &cases) {
   v4.climbs[1] = packClimb(true, false, 5);
   exportExpect(v4,
                "session,date,span,attempts,sends,boulder,rope,outdoor,minute\n"
-               "2026-12-04,0,1,1,V4,,1,15:05\n"
+               "session,2026-12-04,0,1,1,V4,,1,15:05\n"
                "climb,date,send,discipline,grade\n"
-               "2026-12-04,0,boulder,V4\n"
-               "2026-12-04,1,boulder,V4\n",
+               "climb,2026-12-04,0,boulder,V4\n"
+               "climb,2026-12-04,1,boulder,V4\n",
                "a V4 attempt and a V4 send with outdoor and a minute");
 
   History two;
@@ -123,11 +123,11 @@ inline void addExportCases(std::vector<Scenario> &cases) {
   two.climbs[1] = packClimb(true, true, 9);
   exportExpect(two,
                "session,date,span,attempts,sends,boulder,rope,outdoor,minute\n"
-               "2026-12-01,0,2,0,V2,,0,\n"
-               "2026-12-08,3,0,1,,5.9,1,09:15\n"
+               "session,2026-12-01,0,2,0,V2,,0,\n"
+               "session,2026-12-08,3,0,1,,5.9,1,09:15\n"
                "climb,date,send,discipline,grade\n"
-               "2026-12-01,0,boulder,V2\n"
-               "2026-12-08,1,rope,5.9\n",
+               "climb,2026-12-01,0,boulder,V2\n"
+               "climb,2026-12-08,1,rope,5.9\n",
                "an older session stays above the newer one");
 
   History skipped;
@@ -147,10 +147,10 @@ inline void addExportCases(std::vector<Scenario> &cases) {
   skipped.climbs[1] = packClimb(true, true, kGradeSkip);
   exportExpect(skipped,
                "session,date,span,attempts,sends,boulder,rope,outdoor,minute\n"
-               "2026-12-04,0,1,1,,,1,18:30\n"
+               "session,2026-12-04,0,1,1,,,1,18:30\n"
                "climb,date,send,discipline,grade\n"
-               "2026-12-04,0,boulder,SKIP\n"
-               "2026-12-04,1,rope,SKIP\n",
+               "climb,2026-12-04,0,boulder,SKIP\n"
+               "climb,2026-12-04,1,rope,SKIP\n",
                "a skipped climb is SKIP");
 
   History oldMark;
@@ -170,9 +170,9 @@ inline void addExportCases(std::vector<Scenario> &cases) {
   oldMark.climbs[0] = packClimb(false, false, 5);
   exportExpect(oldMark,
                "session,date,span,attempts,sends,boulder,rope,outdoor,minute\n"
-               "2026-11-02,1,1,1,V4,5.6,0,\n"
+               "session,2026-11-02,1,1,1,V4,5.6,0,\n"
                "climb,date,send,discipline,grade\n"
-               "2026-11-02,0,boulder,V4\n",
+               "climb,2026-11-02,0,boulder,V4\n",
                "a version 1 mark of 0 has outdoor 0 and an empty minute");
 
   History noDay;
@@ -190,9 +190,9 @@ inline void addExportCases(std::vector<Scenario> &cases) {
   noDay.climbs[0] = packClimb(true, true, 9);
   exportExpect(noDay,
                "session,date,span,attempts,sends,boulder,rope,outdoor,minute\n"
-               ",0,0,1,,5.9,0,00:00\n"
+               "session,,0,0,1,,5.9,0,00:00\n"
                "climb,date,send,discipline,grade\n"
-               ",1,rope,5.9\n",
+               "climb,,1,rope,5.9\n",
                "a start of 0 leaves the date empty");
 
   const Seed kip = {1, 50, true};

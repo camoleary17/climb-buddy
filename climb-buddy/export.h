@@ -60,7 +60,7 @@ inline void exportHistory(const History &h, void (*write)(const char *bytes, siz
     exportHardGrade(true, s.hardRope, rope, sizeof(rope));
     exportMinute(s.mark, minute, sizeof(minute));
     int outdoor = (s.mark & kHistOutdoor) != 0 ? 1 : 0;
-    int wrote = snprintf(line, sizeof(line), "%s,%d,%d,%d,%s,%s,%d,%s\n", date, (int)s.extra, (int)s.attempts,
+    int wrote = snprintf(line, sizeof(line), "session,%s,%d,%d,%d,%s,%s,%d,%s\n", date, (int)s.extra, (int)s.attempts,
                          (int)s.sends, boulder, rope, outdoor, minute);
     if (wrote > 0 && wrote < (int)sizeof(line)) {
       write(line, (size_t)wrote, ctx);
@@ -75,7 +75,7 @@ inline void exportHistory(const History &h, void (*write)(const char *bytes, siz
       uint8_t climb = h.climbs[s.from + nth];
       char grade[8];
       exportClimbGrade(climb, grade, sizeof(grade));
-      int wrote = snprintf(line, sizeof(line), "%s,%d,%s,%s\n", date, climbIsSend(climb) ? 1 : 0,
+      int wrote = snprintf(line, sizeof(line), "climb,%s,%d,%s,%s\n", date, climbIsSend(climb) ? 1 : 0,
                            climbIsRope(climb) ? "rope" : "boulder", grade);
       if (wrote > 0 && wrote < (int)sizeof(line)) {
         write(line, (size_t)wrote, ctx);
