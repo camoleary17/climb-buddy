@@ -6,6 +6,7 @@
   Tap the climber to pet it.
   Tap Log for warm-up, training, endurance, rest, the session, climber, clock,
   stats, play, and history.
+  Tap TRAINING to log it and open the hangboard: seven seconds on, three off, until BACK.
   The session sheet shows the counts. END SESSION asks before they start over.
   BACK leaves them.
   Tap UNDO, top right, within 15 seconds to take back the last log.
@@ -25,6 +26,7 @@
 #include "day.h"
 #include "trace.h"
 #include "rest.h"
+#include "hang.h"
 
 History history;
 History undoHistory;
@@ -392,6 +394,11 @@ void logTile(LogTile tile) {
     logAct(LogKind::WarmUp, kActBoost, 1);
   } else if (tile == LogTile::Training) {
     logAct(LogKind::Training, kActBoost, 1);
+    traceLog(logTileLabel(tile));
+    remember();
+    overlay = kOverlayHang;
+    armHang(millis());
+    return;
   } else if (tile == LogTile::Endurance) {
     logAct(LogKind::Endurance, kActBoost, 1);
   } else if (tile == LogTile::Rest) {
@@ -670,7 +677,7 @@ Held heldAt(int x, int y) {
         h.index = row;
       }
     }
-  } else if (overlay == kOverlayDetail) {
+  } else if (overlay == kOverlayDetail || overlay == kOverlayHang) {
     if (inRect(chipTouchRect(backChipRect()), x, y)) {
       h.part = HeldPart::Back;
     }
@@ -726,7 +733,12 @@ void release(const Held &h) {
     logTile(h.tile);
   } else if (h.part == HeldPart::Back) {
     summaryConfirm = false;
-    overlay = overlay == kOverlayDetail ? kOverlayHistory : kOverlayLog;
+    if (overlay == kOverlayHang) {
+      overlay = kOverlayNone;
+      cancelHang();
+    } else {
+      overlay = overlay == kOverlayDetail ? kOverlayHistory : kOverlayLog;
+    }
   } else if (h.part == HeldPart::Again) {
     startGame(game, millis());
   } else if (h.part == HeldPart::Undo) {
@@ -868,6 +880,8 @@ Scene buildScene(uint32_t now) {
     play.overlay.game = gameSheet(game, characterIndex, now, play.gear);
     play.overlay.game.backDown = held.part == HeldPart::Back;
     play.overlay.game.againDown = held.part == HeldPart::Again;
+  } else if (overlay == kOverlayHang) {
+    play.overlay.hang = {hangShowingHang(), hangWholeSeconds(now), held.part == HeldPart::Back};
   }
   formatTodayLine(play.todayLine, sizeof(play.todayLine), pet.progress.attempts, pet.progress.sends, history);
   formatSameLabel(play.sameLabel, sizeof(play.sameLabel), history);
@@ -893,7 +907,9 @@ void paint(uint32_t now) {
   if (screen == Screen::Play && overlay != kOverlayClock) {
     pullRtc(now);
   }
-  if (overlay != kOverlayNone || screen != Screen::Play || now - undoSince >= kUndoMs) {
+  // A sheet closes undo. The hangboard is the sheet the training log opens,
+  // so that tap keeps the snapshot until it expires or another sheet opens.
+  if ((overlay != kOverlayNone && overlay != kOverlayHang) || screen != Screen::Play || now - undoSince >= kUndoMs) {
     closeUndo();
   }
   if (now - popAt >= kPopMs) {
@@ -1115,11 +1131,17 @@ uint64_t callTimerUs() {
   return (uint64_t)(wait < kTimerCapS ? wait : kTimerCapS) * 1000000ULL;
 }
 
-// The evening call and a rest buzz both wake a sleeping board. The sooner one wins.
+// The evening call, a rest buzz, and the next hang edge all wake a sleeping
+// board. The sooner one wins. The rest timer's own deadline is unchanged.
 uint64_t sleepTimerUs(uint32_t now) {
   uint64_t call = callTimerUs();
   uint64_t rest = restSleepUs(now);
-  return call < rest ? call : rest;
+  uint64_t hang = hangSleepUs(now);
+  uint64_t sooner = call < rest ? call : rest;
+  if (hang < sooner) {
+    sooner = hang;
+  }
+  return sooner;
 }
 
 void setBuzz(uint8_t level) {
@@ -1228,6 +1250,7 @@ void sleepNow() {
   uint32_t causes = esp_sleep_get_wakeup_causes();
   uint32_t requestedMs = us == M5.Power.sleep_no_timer ? 0 : (uint32_t)(us / 1000ULL);
   creditRestSleep(advanced, requestedMs, rtcSec, (causes & (1u << ESP_SLEEP_WAKEUP_TIMER)) != 0);
+  creditHangSleep(advanced, requestedMs, rtcSec, (causes & (1u << ESP_SLEEP_WAKEUP_TIMER)) != 0);
   wokeByTouch = causes & ((1u << ESP_SLEEP_WAKEUP_EXT0) | (1u << ESP_SLEEP_WAKEUP_GPIO));
   // M5.update() skips the touch chip within TOUCH_MIN_UPDATE_MSEC of its last
   // read, which came before the sleep, and would miss the touch that woke it.
@@ -1449,9 +1472,10 @@ void loop() {
   }
   M5.update();
   bool changed = stepPresence(millis()) && handleTouch(millis());
-  // Beside the call. The buzz is off again before this loop returns, so a
+  // Beside the call. Each buzz is off again before this loop returns, so a
   // call that ends here still finds the motor stopped.
   stepRest(millis());
+  stepHang(millis(), overlay == kOverlayHang);
   if (presence == Presence::Asleep) {
     sleepNow();
     return;

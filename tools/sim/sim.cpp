@@ -1393,7 +1393,7 @@ namespace layout
       shown = buildScene(millis());
       probeTouch(areas);
     }
-    for (int sheet : {kOverlayLog, kOverlaySummary, kOverlayClock, kOverlayStats, kOverlayGame, kOverlayGrade, kOverlayHistory, kOverlayDetail})
+    for (int sheet : {kOverlayLog, kOverlaySummary, kOverlayClock, kOverlayStats, kOverlayGame, kOverlayGrade, kOverlayHistory, kOverlayDetail, kOverlayHang})
     {
       overlay = sheet;
       // A finished round shows AGAIN too.
@@ -1638,6 +1638,13 @@ namespace layout
     printf(", \"best_texts\": ");
     putTexts(printedBy([&](M5Canvas &canvas) { drawGame(canvas, 0, best); }));
     printf("}}");
+    printf(",\n    {\"title\": \"HANGBOARD\", \"back\": ");
+    putRect(backChipRect());
+    printf(", \"content\": ");
+    putRect(hangBodyRect());
+    printf(", \"texts\": ");
+    putTexts(printedBy([](M5Canvas &canvas) { drawHang(canvas, 0, {true, 7, false}); }));
+    printf("}");
 
     printf("\n  ]");
     putStats();

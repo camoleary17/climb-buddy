@@ -610,7 +610,7 @@ namespace fuzz
         if (!rectEmpty(hit)) { all.push_back(hit); }
       }
     }
-    else if (overlay == kOverlayDetail) { all.push_back(chipTouchRect(backChipRect())); }
+    else if (overlay == kOverlayDetail || overlay == kOverlayHang) { all.push_back(chipTouchRect(backChipRect())); }
     else if (overlay == kOverlaySummary) { all.push_back(kPanelRect); }
     else if (overlay == kOverlayStats || overlay == kOverlayGame)
     {
@@ -989,7 +989,7 @@ namespace fuzz
     case HeldPart::Pet: return play && overlay == kOverlayNone;
     case HeldPart::Undo: return play && overlay == kOverlayNone && undoOpen(paintedAt());
     case HeldPart::Back:
-      return play && (overlay == kOverlayStats || overlay == kOverlayGame || overlay == kOverlayHistory || overlay == kOverlayDetail || overlay == kOverlaySummary);
+      return play && (overlay == kOverlayStats || overlay == kOverlayGame || overlay == kOverlayHistory || overlay == kOverlayDetail || overlay == kOverlaySummary || overlay == kOverlayHang);
     case HeldPart::Grade:
       return play && overlay == kOverlayGrade && (h.index == kGradeSkip || (h.index >= 0 && h.index < gradeCount(gradeRope != 0)));
     case HeldPart::GradeMode: return play && overlay == kOverlayGrade && (h.index == 0 || h.index == 1);
@@ -1133,7 +1133,7 @@ namespace fuzz
       return str("held part %d bar %d tile %d clock %d cave %d on screen %d overlay %d, undo open %d at the paint", (int)held.part,
                  (int)held.bar, (int)held.tile, (int)held.clock, (int)held.cave, (int)screen, overlay, undoOpen(paintedAt()));
     });
-    check("overlay-on-play", (screen == Screen::Play || overlay == kOverlayNone) && overlay >= kOverlayNone && overlay <= kOverlayDetail,
+    check("overlay-on-play", (screen == Screen::Play || overlay == kOverlayNone) && overlay >= kOverlayNone && overlay <= kOverlayHang,
           [&] { return str("overlay %d on screen %d", overlay, (int)screen); });
     bool gradesOk = (history.lastBoulder == kGradeUnset || history.lastBoulder < kBoulderCount) &&
                     (history.lastRope == kGradeUnset || history.lastRope < kRopeCount);
@@ -1555,8 +1555,8 @@ namespace fuzz
   const char *view(void)
   {
     const char *screens[] = {"none", "play", "cave", "note"};
-    const char *overlays[] = {"play", "log", "summary", "clock", "stats", "game", "grade", "history", "detail"};
-    return screen == Screen::Play && overlay >= kOverlayNone && overlay <= kOverlayDetail ? overlays[overlay] : screens[(int)screen];
+    const char *overlays[] = {"play", "log", "summary", "clock", "stats", "game", "grade", "history", "detail", "hang"};
+    return screen == Screen::Play && overlay >= kOverlayNone && overlay <= kOverlayHang ? overlays[overlay] : screens[(int)screen];
   }
 
   void arm(int writes, int bootWrites)

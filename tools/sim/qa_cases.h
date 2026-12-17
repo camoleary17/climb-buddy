@@ -68,6 +68,9 @@ std::vector<uint8_t> v1Save(const Pet &p)
 #if __has_include("qa_flash.h")
 #include "qa_flash.h"
 #endif
+#if __has_include("qa_hang.h")
+#include "qa_hang.h"
+#endif
 
 std::vector<Scenario> qaCases(void)
 {
@@ -154,6 +157,7 @@ std::vector<Scenario> qaCases(void)
       tap("log.warmup"), wait(300), expectText("+3"), expectText("HAPPY 53"), expectNvs("dW", 1),
     }, openLog, {
       tap("log.training"), wait(300), expectText("+5"), expectText("HAPPY 58"), expectNvs("dT", 1),
+      tap("sheet.back"), wait(300),
     }, openLog, {
       tap("log.endurance"), wait(300), expectText("+5"), expectText("HAPPY 63"), expectNvs("dE", 1),
     }, openLog, {
@@ -622,6 +626,7 @@ std::vector<Scenario> qaCases(void)
       tap("log.warmup"), wait(1000), expectNvs("energy", 95),
     }, openLog, {
       tap("log.training"), wait(1000), expectNvs("energy", 70),
+      tap("sheet.back"), wait(300),
     }, openLog, {
       tap("log.endurance"), wait(1000), expectNvs("energy", 40), expectText("HAPPY 63"),
     }})},
@@ -1487,6 +1492,9 @@ std::vector<Scenario> qaCases(void)
 #endif
 #if __has_include("qa_flash.h")
   addFlashCases(cases);
+#endif
+#if __has_include("qa_hang.h")
+  addHangCases(cases);
 #endif
   return cases;
 }

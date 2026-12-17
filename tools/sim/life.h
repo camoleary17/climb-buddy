@@ -28,6 +28,13 @@ void logTile(std::vector<Action> &steps, const char *text, int after = 1500)
   add(steps, {tap("log"), wait(500), tapLabel(text), wait(after)});
 }
 
+// Training opens the hangboard. BACK leaves it so the next tile still runs.
+void logTraining(std::vector<Action> &steps, int after = 1500)
+{
+  logTile(steps, "TRAINING", after);
+  add(steps, {tapLabel("BACK"), wait(300)});
+}
+
 // Closes whatever the last tile opened. END SESSION then CONFIRM ends the
 // session. BACK leaves the other sheets. CLOSE leaves the log. A label the
 // sheet does not show is skipped.
@@ -52,7 +59,7 @@ std::vector<Scenario> lifeScenarios(void)
     logTile(s, "WARM-UP", 2000);
     add(s, {tap("attempt"), wait(3000), tap("attempt"), wait(2500), tap("send"), wait(3000),
             tap("attempt"), wait(2500), tap("send"), wait(3000)});
-    logTile(s, "TRAINING", 2000);
+    logTraining(s, 2000);
     logTile(s, "SESSION", 3000);
     closeSheet(s);
     later(s, 2026, 12, 5, 19, 30, "evening");
@@ -86,7 +93,7 @@ std::vector<Scenario> lifeScenarios(void)
     logTile(s, "WARM-UP");
     later(s, 2026, 12, 8, 18, 0, "day-2");
     add(s, {tap("attempt"), wait(1200), tap("send"), wait(1200)});
-    logTile(s, "TRAINING");
+    logTraining(s);
     later(s, 2026, 12, 9, 18, 0, "day-3");
     logTile(s, "ENDURANCE");
     add(s, {tilt(0, 0, -1000), wait(1000), tilt(0, 0, 1000), wait(800)});
@@ -99,14 +106,14 @@ std::vector<Scenario> lifeScenarios(void)
     later(s, 2026, 12, 13, 11, 0, "day-7");
     logTile(s, "REST");
     restartLater(s, 2026, 12, 14, 18, 0, "day-8");
-    logTile(s, "TRAINING");
+    logTraining(s);
     later(s, 2026, 12, 15, 18, 0, "day-9");
     logTile(s, "STATS", 1500);
     closeSheet(s);
     logTile(s, "ENDURANCE");
     later(s, 2026, 12, 16, 18, 0, "day-10");
     switchClimber(s, "DUSTY");
-    logTile(s, "TRAINING");
+    logTraining(s);
     later(s, 2026, 12, 18, 18, 0, "day-12");
     logTile(s, "PLAY", 1200);
     add(s, {tilt(-700, 0, 700), wait(800), tilt(700, 0, 700), wait(800), tilt(0, 0, 1000), wait(800)});
