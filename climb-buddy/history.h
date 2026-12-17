@@ -235,6 +235,10 @@ inline void historyNoteDay(History &h, int today) {
   }
 }
 
+// The sketch copies the RTC into these. A new session keeps that minute.
+extern int clockHour;
+extern int clockMinute;
+
 inline void historyAdd(History &h, bool send, bool rope, int index, int today) {
   h.rope = rope ? 1 : 0;
   if (index != kGradeSkip) {
@@ -254,8 +258,17 @@ inline void historyAdd(History &h, bool send, bool rope, int index, int today) {
     born.start = today == 0 ? 0 : (uint16_t)daysSince2020(today);
     born.hardBoulder = kGradeUnset;
     born.hardRope = kGradeUnset;
-    born.mark = 0;
     born.from = (uint16_t)h.climbCount;
+    // born.mark is 0 here. Bit 14 makes bits 0-10 the minute it began.
+    // Minute 0 is midnight only once that bit is set. Outdoor stays clear.
+    int minute = clockHour * 60 + clockMinute;
+    if (minute < 0) {
+      minute = 0;
+    }
+    if (minute > 1439) {
+      minute = 1439;
+    }
+    born.mark = (uint16_t)(kHistMinuteValid + minute);
   }
   historyNoteDay(h, today);
   HistSession &s = h.sessions[h.open];

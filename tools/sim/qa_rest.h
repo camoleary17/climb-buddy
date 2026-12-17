@@ -42,7 +42,7 @@ inline void addRestCases(std::vector<Scenario> &cases) {
     tap("send"), wait(300),
     expectText("HAPPY 60"), expectNvs("happy", 60), expectNvs("prot", 1), expectNvs("weekRests", 2), expectNvs("dS", 1),
     setRtc(2026, 12, 7, 9, 0), wait(1000),
-    expectText("HAPPY 60 Kip"), expectText("DEC 7 9:00 AM"), expectNvs("happy", 60), expectNvs("weekRests", 0),
+    expectText("HAPPY 60 Kip"), expectText("UP 1d 0:00"), expectNvs("happy", 60), expectNvs("weekRests", 0),
   }})});
   cases.push_back({"a-power-cut-keeps-the-weeks-rest-count", kip, join({{wait(500)}, rest, {
     expectNvs("weekRests", 1), expectNvs("prot", 1), expectNvs("happy", 50),
