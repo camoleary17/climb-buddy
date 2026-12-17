@@ -44,6 +44,9 @@ std::vector<uint8_t> v1Save(const Pet &p)
 #if __has_include("qa_histver.h")
 #include "qa_histver.h"
 #endif
+#if __has_include("qa_pb.h")
+#include "qa_pb.h"
+#endif
 #if __has_include("qa_week.h")
 #include "qa_week.h"
 #endif
@@ -1448,6 +1451,9 @@ std::vector<Scenario> qaCases(void)
   addHoldCases(cases);
 #if __has_include("qa_histver.h")
   addHistVerCases(cases);
+#endif
+#if __has_include("qa_pb.h")
+  addPbCases(cases);
 #endif
 #if __has_include("qa_week.h")
   addWeekCases(cases);

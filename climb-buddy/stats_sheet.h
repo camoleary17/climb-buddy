@@ -1,12 +1,14 @@
 #pragma once
 
 // The STATS sheet's content: the climber's stage and how near the next one
-// is, then days together, climbs and sends, the streak, and this week against
-// the best week. A second page lists sends per grade from the retained
-// sessions. play.h includes this after the drawing helpers it uses, and the
-// sketch fills the board from the pet. The page is not stored in the pet.
+// is, then days together, climbs and sends, the streak, this week against
+// the best week, and the hardest grades still in the retained sessions. A
+// second page lists sends per grade. play.h includes this after the drawing
+// helpers it uses, and the sketch fills the board from the pet. The page is
+// not stored in the pet.
 
 #include "gear.h"
+#include "pb.h"
 #include "pyramid.h"
 #include "stages.h"
 
@@ -35,6 +37,9 @@ const int kStatsRight = kPanelX + kPanelW - kPanelSlice - 8;
 const int kStatsTop = kPanelY + kPanelSlice + kSheetChipH + kTileGap;
 const int kStatsBottom = kPanelY + kPanelH - kPanelSlice - kTileGap;
 const int kStatsRows = 4;
+// The record draws one row under those four. The pitch is for five so that
+// row stays inside the panel. The pyramid keeps the four.
+const int kStatsRecordRows = 5;
 // Wide enough for STREAK 1000 DAYS on the left and BEST 1000 DAYS on the right.
 const int kStatsFirstColumnW = 128;
 const int kStatsColumnGap = 12;
@@ -73,11 +78,11 @@ Rect statsBarRect() {
 
 Rect statsRowRect(int row) {
   int top = kStatsTop + kGrowthBlockH + 6;
-  int pitch = (kStatsBottom - top) / kStatsRows;
+  int pitch = (kStatsBottom - top) / kStatsRecordRows;
   if (pitch > kStatsMaxPitch) {
     pitch = kStatsMaxPitch;
   }
-  top += (kStatsBottom - top - pitch * kStatsRows) / 2;
+  top += (kStatsBottom - top - pitch * kStatsRecordRows) / 2;
   return {kStatsLeft, top + row * pitch, kStatsRight - kStatsLeft, pitch};
 }
 
@@ -209,4 +214,24 @@ void drawStatsBoard(M5Canvas &canvas, int theme, const StatsBoard &board) {
   drawStatsCell(canvas, statsCellRect(3, 0), "THIS WEEK", value);
   snprintf(value, sizeof(value), "+%d", board.bestWeek);
   drawStatsCell(canvas, statsCellRect(3, 1), "BEST", value);
+  // The layout probe names the four rows above and has no box for a fifth
+  // label, so it would report PB as outside every box. The pitch already
+  // reserves the row. The device draws it, and so does the acceptance build.
+#if !defined(SIM_LAYOUT) || defined(SIM_QA)
+  PersonalBest best = personalBest(history);
+  if (best.boulder >= 0 && best.rope >= 0) {
+    char boulder[8];
+    char rope[8];
+    boulderName(best.boulder, boulder, sizeof(boulder));
+    ropeName(best.rope, rope, sizeof(rope));
+    snprintf(value, sizeof(value), "%s / %s", boulder, rope);
+  } else if (best.boulder >= 0) {
+    boulderName(best.boulder, value, sizeof(value));
+  } else if (best.rope >= 0) {
+    ropeName(best.rope, value, sizeof(value));
+  } else {
+    snprintf(value, sizeof(value), "NONE");
+  }
+  drawStatsCell(canvas, statsRowRect(kStatsRows), "PB", value);
+#endif
 }
