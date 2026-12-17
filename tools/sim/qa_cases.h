@@ -65,6 +65,9 @@ std::vector<uint8_t> v1Save(const Pet &p)
 #if __has_include("qa_crag.h")
 #include "qa_crag.h"
 #endif
+#if __has_include("qa_flash.h")
+#include "qa_flash.h"
+#endif
 
 std::vector<Scenario> qaCases(void)
 {
@@ -1346,7 +1349,7 @@ std::vector<Scenario> qaCases(void)
   }})});
   cases.push_back({"a-send-grade-adds-10", kip, {
     wait(200), tap("send.only"), wait(250), tapLabel("V0"), wait(300),
-    expectText("+10"), expectText("HAPPY 60"), expectNvs("dS", 1), expectNvs("happy", 60),
+    expectText("FLASH"), expectText("HAPPY 60"), expectNvs("dS", 1), expectNvs("happy", 60),
   }});
   cases.push_back({"undo-removes-the-grade", kip, join({openGrades, {
     tapLabel("V4"), wait(300), expectText("+2"), tap("undo"), wait(300), expectText("UNDONE"), expectText("HAPPY 50"),
@@ -1481,6 +1484,9 @@ std::vector<Scenario> qaCases(void)
 #endif
 #if __has_include("qa_crag.h")
   addCragCases(cases);
+#endif
+#if __has_include("qa_flash.h")
+  addFlashCases(cases);
 #endif
   return cases;
 }

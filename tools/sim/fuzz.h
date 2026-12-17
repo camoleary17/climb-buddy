@@ -627,6 +627,7 @@ namespace fuzz
       Rect pet = petRect(shown.play.actor);
       if (!rectEmpty(pet)) { all.push_back(pet); }
       if (shown.play.undo.on) { all.push_back(kUndoRect); }
+      if (sameProblemIndex(history) >= 0) { all.push_back(kSameRect); }
     }
     return all;
   }
@@ -995,6 +996,7 @@ namespace fuzz
     case HeldPart::GradeCancel: return play && overlay == kOverlayGrade;
     case HeldPart::HistoryRow: return play && overlay == kOverlayHistory && h.index >= 0 && h.index < historyRows(history);
     case HeldPart::Again: return play && overlay == kOverlayGame && game.over;
+    case HeldPart::Same: return play && overlay == kOverlayNone && sameProblemIndex(history) >= 0;
     case HeldPart::Cave:
       if (screen == Screen::CaveNote) { return h.cave == CaveButton::NoteBack || h.cave == CaveButton::NoteConfirm; }
       return screen == Screen::CaveGrid && (h.cave <= CaveButton::MomoPlate || (h.cave == CaveButton::GridBack && selectCanReturn));
@@ -1256,7 +1258,10 @@ namespace fuzz
             [&] { return str("a log of %s from %s left %s, want %s", c.name, describe(b).c_str(), describe(a).c_str(), describe(want).c_str()); });
       int got = earned(rolled, c);
       const Pop &pop = shown.play.pop;
-      int wantKind = got > 0 ? kPopPoints : (c.gain > 0 ? kPopMax : kPopNone);
+      // logAct asks before historyAdd, so the snapshot is the tries the send saw.
+      bool flash = c.run == &Session::sends && pendingGrade != kGradeSkip && got > 0 &&
+                   historySameTries(undoHistory, gradeRope != 0, pendingGrade) == 0;
+      int wantKind = flash ? kPopFlash : (got > 0 ? kPopPoints : (c.gain > 0 ? kPopMax : kPopNone));
       check("log-pop", pop.kind == wantKind && (wantKind == kPopNone || pop.points == got),
             [&] { return str("a log that earned %d floats pop kind %d with %d points", got, pop.kind, pop.points); });
       bool raises = want.growth.stage > rolled.growth.stage;

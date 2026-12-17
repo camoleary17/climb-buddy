@@ -149,6 +149,8 @@ const char *heldName(const Held &h) {
       return "again";
     case HeldPart::GradeCancel:
       return "CANCEL";
+    case HeldPart::Same:
+      return "same";
     case HeldPart::None:
       break;
   }
@@ -268,11 +270,17 @@ void logAct(LogKind kind, int act, int scale) {
   undoSaved = true;
   undoSince = millis();
   int got = applyLog(pet, kind, today);
+  // Before the climb is stored. A send with no tries of this grade is a flash.
+  bool flash = kind == LogKind::Send && pendingGrade != kGradeSkip &&
+               historySameTries(history, gradeRope != 0, pendingGrade) == 0;
   if (kind == LogKind::Attempt || kind == LogKind::Send) {
     historyAdd(history, kind == LogKind::Send, gradeRope != 0, pendingGrade, pet.progress.ymd);
   }
   // A reward of 0, such as a rest, earns nothing, so it does not float MAX.
-  if (got > 0) {
+  // A flash still earns its points. The pop says FLASH instead of the number.
+  if (flash && got > 0) {
+    startPop(kPopFlash, got, scale);
+  } else if (got > 0) {
     startPop(kPopPoints, got, scale);
   } else if (logGain(kind) > 0) {
     startPop(kPopMax, got, scale);
@@ -666,6 +674,8 @@ Held heldAt(int x, int y) {
     if (inRect(chipTouchRect(backChipRect()), x, y)) {
       h.part = HeldPart::Back;
     }
+  } else if (sameProblemIndex(history) >= 0 && inRect(kSameRect, x, y)) {
+    h.part = HeldPart::Same;
   } else if (undoOpen(millis()) && inRect(kUndoRect, x, y)) {
     h.part = HeldPart::Undo;
   } else if (inRect(petRect(shown.play.actor), x, y)) {
@@ -724,6 +734,13 @@ void release(const Held &h) {
     readRtc();
     if (undoOpen(millis())) {
       undo();
+    }
+  } else if (h.part == HeldPart::Same) {
+    int index = sameProblemIndex(history);
+    if (index >= 0) {
+      gradeRope = history.rope ? 1 : 0;
+      pendingGrade = index;
+      logAttempt();
     }
   } else if (h.cave == CaveButton::NoteBack) {
     screen = Screen::CaveGrid;
@@ -853,6 +870,8 @@ Scene buildScene(uint32_t now) {
     play.overlay.game.againDown = held.part == HeldPart::Again;
   }
   formatTodayLine(play.todayLine, sizeof(play.todayLine), pet.progress.attempts, pet.progress.sends, history);
+  formatSameLabel(play.sameLabel, sizeof(play.sameLabel), history);
+  play.sameDown = play.sameLabel[0] && overlay == kOverlayNone && held.part == HeldPart::Same;
   return scene;
 }
 

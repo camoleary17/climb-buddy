@@ -1480,7 +1480,7 @@ int plateClimber(CaveButton plate) {
 
 // Back is the BACK chip on a sheet. Again is AGAIN on the PLAY sheet
 // once a round is over.
-enum class HeldPart { None, Bar, Log, Summary, Clock, Cave, Pet, Undo, Back, Again, Grade, GradeMode, HistoryRow, DetailBack, GradeCancel };
+enum class HeldPart { None, Bar, Log, Summary, Clock, Cave, Pet, Undo, Back, Again, Grade, GradeMode, HistoryRow, DetailBack, GradeCancel, Same };
 
 struct Held {
   HeldPart part;
@@ -1535,6 +1535,7 @@ const int kPopPoints = 1;
 const int kPopMax = 2;
 const int kPopUndone = 3;
 const int kPopHearts = 4;
+const int kPopFlash = 5;
 
 struct Pop {
   int kind;
@@ -1557,6 +1558,8 @@ bool samePop(const Pop &a, const Pop &b) {
 void popText(const Pop &pop, char *buf, size_t n) {
   if (pop.kind == kPopPoints) {
     snprintf(buf, n, "+%d", pop.points);
+  } else if (pop.kind == kPopFlash) {
+    snprintf(buf, n, "FLASH");
   } else {
     snprintf(buf, n, pop.kind == kPopMax ? "MAX" : "UNDONE");
   }
@@ -1814,6 +1817,9 @@ struct PlayScene {
   LevelUp levelUp;
   // "N ATT M SEND" plus the last grade logged today, when there is one.
   char todayLine[40];
+  // Grade name of the same problem. Empty when that grade is unset.
+  char sameLabel[8];
+  bool sameDown;
 };
 
 struct Scene {
@@ -2187,6 +2193,34 @@ void drawWeekLine(M5Canvas &canvas) {
   }
 }
 
+// Another try at the same problem. Right of the week marks and the today line.
+const Rect kSameRect = {252, 168, 60, 28};
+
+// history.rope picks lastRope or lastBoulder. Unset is -1.
+inline int sameProblemIndex(const History &h) {
+  int index = h.rope ? (int)h.lastRope : (int)h.lastBoulder;
+  if (index == kGradeUnset) {
+    return -1;
+  }
+  return index;
+}
+
+void formatSameLabel(char *buf, size_t n, const History &h) {
+  if (n == 0) {
+    return;
+  }
+  buf[0] = '\0';
+  int index = sameProblemIndex(h);
+  if (index < 0) {
+    return;
+  }
+  if (h.rope) {
+    ropeName(index, buf, n);
+  } else {
+    boulderName(index, buf, n);
+  }
+}
+
 // The newest attempts + sends climbs are today's. A skip is not a grade.
 void formatTodayLine(char *buf, size_t n, int attempts, int sends, const History &h) {
   char grade[8] = "";
@@ -2266,6 +2300,9 @@ void drawPlay(M5Canvas &canvas, const PlayScene &scene) {
   if (scene.overlay.kind == kOverlayNone && scene.todayLine[0]) {
     drawPx(canvas, 8, kButtonY - kGlyphPx, scene.todayLine, 1, kPaper);
   }
+  if (scene.overlay.kind == kOverlayNone && scene.sameLabel[0]) {
+    drawRockButton(canvas, scene.who, kSameRect.x, kSameRect.y, kSameRect.w, kSameRect.h, scene.sameLabel, scene.sameDown);
+  }
   if (clipInPlayfield(canvas, scene)) {
     return;
   }
@@ -2314,7 +2351,7 @@ const int kZzzDamage = kMovedDamage;
 const int kLampDamage = 2 * kMovedDamage;
 const int kCallDamage = kMovedDamage;
 const int kPopDamage = kMovedDamage;
-const int kChipDamage = 1;
+const int kChipDamage = 2;
 const int kStatusDamage = 2;
 const int kPanelDamage = kMovedDamage + sizeof(kClockSteppers) / sizeof(kClockSteppers[0]);
 const int kButtonDamage = kMovedDamage;
@@ -2645,6 +2682,9 @@ void addPlayDamage(Damage &damage, const PlayScene &was, const PlayScene &now) {
     if (strcmp(was.todayLine, now.todayLine) != 0 || was.overlay.kind != now.overlay.kind) {
       addSceneDamage(damage, now, todayLineRect(was.todayLine));
       addSceneDamage(damage, now, todayLineRect(now.todayLine));
+    }
+    if (strcmp(was.sameLabel, now.sameLabel) != 0 || was.sameDown != now.sameDown || was.overlay.kind != now.overlay.kind) {
+      addSceneDamage(damage, now, kSameRect);
     }
   }
   addBatteryDamage(damage);
