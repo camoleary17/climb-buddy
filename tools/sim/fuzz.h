@@ -1436,10 +1436,15 @@ namespace fuzz
     }
 
     // The board sleeps only once every finger is up, so a resting thumb keeps it dim.
+    // An open outdoor session sleeps at five minutes. Gym and no open session stay at kSleepAfterMs.
     uint32_t into = now - watch.calledAt;
+    uint32_t sleepAfter = kSleepAfterMs;
+    if (history.open < history.count && (history.sessions[history.open].mark & kHistOutdoor) != 0) {
+      sleepAfter = kCragSleepAfterMs;
+    }
     bool idleOk = presence == Presence::Awake    ? idle < kDimAfterMs + kLateMs
-                  : presence == Presence::Dim    ? idle >= kDimAfterMs && (idle < kSleepAfterMs + kLateMs || touch.any)
-                  : presence == Presence::Asleep ? idle >= kSleepAfterMs && !touch.any
+                  : presence == Presence::Dim    ? idle >= kDimAfterMs && (idle < sleepAfter + kLateMs || touch.any)
+                  : presence == Presence::Asleep ? idle >= sleepAfter && !touch.any
                                                  : into < kCallMs + kLateMs;
     check("presence-follows-idle", idleOk, [&] {
       return str("presence %d after %u ms without a touch or a call (the last call started at %u), a finger %s", (int)presence, idle,

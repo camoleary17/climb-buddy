@@ -1195,6 +1195,13 @@ Rect summaryAskRect() {
   return {foot.x, hit.y + 2, foot.w, kCapPx + 1};
 }
 
+// GYM or CRAG, on the title line, left of BACK. Wide enough for CRAG either way.
+Rect summaryPlaceRect() {
+  Rect back = backChipRect();
+  int w = labelledWidth("CRAG");
+  return {back.x - kTileGap - w, back.y, w, back.h};
+}
+
 struct When {
   int year;
   int month;
@@ -1223,6 +1230,8 @@ struct SummarySheet {
   bool pressed;
   bool confirm;
   bool backDown;
+  // Copied from the open session's mark so a partial redraw sees the chip flip.
+  bool outdoor;
 };
 
 void drawSummary(M5Canvas &canvas, int theme, const SummarySheet &sheet) {
@@ -1257,6 +1266,11 @@ void drawSummary(M5Canvas &canvas, int theme, const SummarySheet &sheet) {
   Rect foot = summaryFootRect();
   const char *action = sheet.confirm ? "CONFIRM" : "END SESSION";
   drawCenteredText(canvas, foot.x, foot.y + (sheet.pressed ? kPressNudgePx : 0), foot.w, kCapPx, action, 1, sheet.pressed ? kPaper : kName);
+  // No open session: no live chip, and no session invented to hold one.
+  if (history.open < history.count) {
+    Rect place = summaryPlaceRect();
+    drawRockButton(canvas, theme, place.x, place.y, place.w, place.h, sheet.outdoor ? "CRAG" : "GYM", false);
+  }
 }
 
 enum class ClockField { Hour, Minute, AmPm, Month, Day, Year };
@@ -2392,6 +2406,9 @@ void addSummaryDamage(Damage &damage, const SummarySheet &was, const SummaryShee
   }
   if (was.backDown != now.backDown) {
     addDamage(damage, backChipRect());
+  }
+  if (was.outdoor != now.outdoor) {
+    addDamage(damage, summaryPlaceRect());
   }
   if (!sameWhen(was.when, now.when)) {
     addDamage(damage, summaryDateRect());

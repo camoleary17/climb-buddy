@@ -601,6 +601,11 @@ Held heldAt(int x, int y) {
   } else if (overlay == kOverlaySummary) {
     if (inRect(chipTouchRect(backChipRect()), x, y)) {
       h.part = HeldPart::Back;
+    } else if (statsPress && history.open < history.count && inRect(chipTouchRect(summaryPlaceRect()), x, y)) {
+      // The down edge only. A later look at a finger still held does not flip again.
+      if (historyFlipOutdoor(history)) {
+        remember();
+      }
     } else if (inRect(summaryEndHit(), x, y)) {
       h.part = HeldPart::Summary;
     }
@@ -836,7 +841,8 @@ Scene buildScene(uint32_t now) {
     play.overlay.detail.scroll = detailScroll;
     fillDetail(play.overlay.detail, history, detailSession);
   } else if (overlay == kOverlaySummary) {
-    play.overlay.summary = {currentSummary(), pet.progress.gained, when, held.part == HeldPart::Summary, summaryConfirm, held.part == HeldPart::Back};
+    bool outdoor = history.open < history.count && (history.sessions[history.open].mark & kHistOutdoor) != 0;
+    play.overlay.summary = {currentSummary(), pet.progress.gained, when, held.part == HeldPart::Summary, summaryConfirm, held.part == HeldPart::Back, outdoor};
   } else if (overlay == kOverlayClock) {
     play.overlay.clock = {when, held.part == HeldPart::Clock ? held.clock : ClockControl::None, needClock};
   } else if (overlay == kOverlayStats) {
@@ -1250,7 +1256,13 @@ bool stepPresence(uint32_t now) {
   uint32_t idle = now - touchedAt;
   // Light sleep first waits for every finger to lift, and a tap in that wait
   // could not wake the board, so the board stays dim under a resting thumb.
-  bool sleepy = idle >= kSleepAfterMs && !fingerDown();
+  // Gym, a closed session, and no session use kSleepAfterMs. Only an open
+  // outdoor session waits until kCragSleepAfterMs. Dim is unchanged.
+  uint32_t sleepAfter = kSleepAfterMs;
+  if (history.open < history.count && (history.sessions[history.open].mark & kHistOutdoor) != 0) {
+    sleepAfter = kCragSleepAfterMs;
+  }
+  bool sleepy = idle >= sleepAfter && !fingerDown();
   presence = sleepy ? Presence::Asleep : idle >= kDimAfterMs ? Presence::Dim : Presence::Awake;
   // A due call comes before sleep, and never under a finger in use or before
   // the release of the press it made.

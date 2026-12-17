@@ -14,9 +14,12 @@
 // touch or the timer for the evening call.
 enum class Presence : uint8_t { Awake, Dim, Calling, Asleep };
 
-// From the last touch.
+// From the last touch. kSleepAfterMs is the gym timeout, and the timeout when
+// no session is open. An open outdoor session sleeps at kCragSleepAfterMs.
+// Dim timing does not change.
 const uint32_t kDimAfterMs = 60000;
 const uint32_t kSleepAfterMs = 90000;
+const uint32_t kCragSleepAfterMs = 300000;
 
 // Night runs from 21:00 to 07:00. A log in those hours is a night climb.
 const int kNightFrom = 21;

@@ -342,6 +342,17 @@ inline void historyClose(History &h) {
   h.open = kNoSession;
 }
 
+// Flips outdoor on the open session. Minute bits stay. A closed session, and
+// no session, stay as they are.
+inline bool historyFlipOutdoor(History &h) {
+  if (h.open >= h.count) {
+    return false;
+  }
+  HistSession &s = h.sessions[h.open];
+  s.mark = (uint16_t)(historyKeptMark(s.mark) ^ kHistOutdoor);
+  return true;
+}
+
 // Row 0 is the open session when there is one, then closed sessions newest first.
 inline int historyRows(const History &h) { return h.count; }
 
