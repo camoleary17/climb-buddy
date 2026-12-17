@@ -26,6 +26,7 @@ const int kOverlayGame = 5;
 const int kOverlayGrade = 6;
 const int kOverlayHistory = 7;
 const int kOverlayDetail = 8;
+const int kOverlayHang = 9;
 
 const int kPanelX = 16;
 const int kPanelY = 20;
@@ -1167,6 +1168,54 @@ void drawGame(M5Canvas &canvas, int theme, const GameSheet &sheet) {
   drawRound(canvas, theme, sheet);
 }
 
+// Phase and the seconds left, under the title. A new second damages the digit.
+struct HangSheet {
+  bool hang;
+  int seconds;
+  bool backDown;
+};
+
+Rect hangBodyRect() {
+  int top = kPanelY + kPanelSlice + kSheetChipH + kTileGap;
+  int bottom = kPanelY + kPanelH - kPanelSlice;
+  return {kPanelX + kPanelSlice, top, kPanelW - 2 * kPanelSlice, bottom - top};
+}
+
+struct HangInk {
+  Rect phase;
+  Rect digits;
+};
+
+HangInk hangInkAt(int seconds) {
+  Rect body = hangBodyRect();
+  const int scale = 2;
+  const int line = kCapPx * scale;
+  const int gap = 8;
+  int block = line + gap + line;
+  int top = body.y + (body.h - block) / 2;
+  int phaseW = 4 * kGlyphPx * scale;
+  int digitChars = seconds >= 10 ? 2 : 1;
+  int digitW = digitChars * kGlyphPx * scale;
+  HangInk ink;
+  ink.phase = {body.x + (body.w - phaseW) / 2, top, phaseW, line};
+  ink.digits = {body.x + (body.w - digitW) / 2, top + line + gap, digitW, line};
+  return ink;
+}
+
+Rect hangWithShadow(Rect r) {
+  return {r.x - 1, r.y - 1, r.w + kShadowPx + 2, r.h + kShadowPx + 2};
+}
+
+void drawHang(M5Canvas &canvas, int theme, const HangSheet &sheet) {
+  drawSheetTitle(canvas, theme, "HANGBOARD");
+  drawBackChip(canvas, theme, sheet.backDown);
+  HangInk ink = hangInkAt(sheet.seconds);
+  char digits[8];
+  snprintf(digits, sizeof(digits), "%d", sheet.seconds);
+  drawCenteredText(canvas, ink.phase.x, ink.phase.y, ink.phase.w, ink.phase.h, sheet.hang ? "HANG" : "REST", 2, kPaper);
+  drawCenteredText(canvas, ink.digits.x, ink.digits.y, ink.digits.w, ink.digits.h, digits, 2, kName);
+}
+
 const int kSummaryFootInset = 12;
 const int kPressNudgePx = 1;
 // The layout check rejects a touch shorter than a fingertip.
@@ -1466,6 +1515,7 @@ struct Overlay {
   GradeSheet grade;
   HistorySheet history;
   DetailSheet detail;
+  HangSheet hang;
 };
 
 enum class CaveButton { None, DustyPlate, KipPlate, CraggyPlate, MomoPlate, GridBack, NoteBack, NoteConfirm };
@@ -2323,6 +2373,13 @@ void drawPlay(M5Canvas &canvas, const PlayScene &scene) {
     drawStats(canvas, scene.who, panel.stats);
   } else if (panel.kind == kOverlayGame) {
     drawGame(canvas, scene.who, panel.game);
+  } else if (panel.kind == kOverlayHang) {
+    drawHang(canvas, scene.who, panel.hang);
+  }
+  // The reward is drawn under every sheet. On the hangboard it has to sit on
+  // the panel, or the +5 from the training tap is covered.
+  if (panel.kind == kOverlayHang && scene.pop.kind != kPopNone) {
+    drawPop(canvas, scene.pop);
   }
   // After the sheet, so the clock line stays readable above it.
   const StatusBar &status = scene.status;
@@ -2497,6 +2554,22 @@ void addGameDamage(Damage &damage, const GameSheet &was, const GameSheet &now) {
   gameDamage(was, now, [&](const Rect &r) { addDamage(damage, r); });
 }
 
+void addHangDamage(Damage &damage, const HangSheet &was, const HangSheet &now) {
+  HangInk oldInk = hangInkAt(was.seconds);
+  HangInk newInk = hangInkAt(now.seconds);
+  if (was.hang != now.hang) {
+    addDamage(damage, hangWithShadow(oldInk.phase));
+    addDamage(damage, hangWithShadow(newInk.phase));
+  }
+  if (was.seconds != now.seconds) {
+    addDamage(damage, hangWithShadow(oldInk.digits));
+    addDamage(damage, hangWithShadow(newInk.digits));
+  }
+  if (was.backDown != now.backDown) {
+    addDamage(damage, backChipRect());
+  }
+}
+
 void addPanelDamage(Damage &damage, const Overlay &was, const Overlay &now) {
   if (was.kind != now.kind) {
     addDamage(damage, kPanelRect);
@@ -2522,6 +2595,8 @@ void addPanelDamage(Damage &damage, const Overlay &was, const Overlay &now) {
     if (memcmp(&was.detail, &now.detail, sizeof(was.detail)) != 0) {
       addDamage(damage, kPanelRect);
     }
+  } else if (now.kind == kOverlayHang) {
+    addHangDamage(damage, was.hang, now.hang);
   }
 }
 
@@ -2645,6 +2720,12 @@ void addPlayDamage(Damage &damage, const PlayScene &was, const PlayScene &now) {
     }
     if (!samePop(was.pop, now.pop)) {
       addMoved(damage, now, popRect(was.pop), popRect(now.pop));
+      // addSceneDamage drops the panel's interior. The reward is drawn there
+      // on the hangboard, so that part has to be damaged on its own.
+      if (was.overlay.kind == kOverlayHang || now.overlay.kind == kOverlayHang) {
+        addDamage(damage, popRect(was.pop));
+        addDamage(damage, popRect(now.pop));
+      }
     }
     // Static, like paint()'s Damage, to keep it off the loop task's stack.
     static Rect grown[kGrowthDamage];

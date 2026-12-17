@@ -530,6 +530,7 @@ namespace sim
       tap("log"), label("log"), wait(500), tap("log.endurance"), label("boost"), wait(2000),
       tap("log"), label("log"), wait(500), tap("log.endurance"), label("boost"), wait(2000),
       tap("log"), label("log"), wait(500), tap("log.training"), label("boost"), wait(2000),
+      tap("sheet.back"), wait(300),
       label("tired"), wait(5500), shot("tired"),
       tap("log"), label("log"), wait(500), tap("log.rest"), label("rest"), wait(2500), shot("rested"),
     }, false, CLIMB_BUDDY_UI_LOG_TILES});
@@ -649,6 +650,8 @@ namespace sim
     onto(gradeSteps, wait(200));
     onto(gradeSteps, tap("log.training"));
     onto(gradeSteps, wait(250));
+    onto(gradeSteps, tap("sheet.back"));
+    onto(gradeSteps, wait(200));
     onto(gradeSteps, tap("log"));
     onto(gradeSteps, wait(200));
     onto(gradeSteps, tap("log.rest"));
@@ -1393,7 +1396,7 @@ namespace layout
       shown = buildScene(millis());
       probeTouch(areas);
     }
-    for (int sheet : {kOverlayLog, kOverlaySummary, kOverlayClock, kOverlayStats, kOverlayGame, kOverlayGrade, kOverlayHistory, kOverlayDetail})
+    for (int sheet : {kOverlayLog, kOverlaySummary, kOverlayClock, kOverlayStats, kOverlayGame, kOverlayGrade, kOverlayHistory, kOverlayDetail, kOverlayHang})
     {
       overlay = sheet;
       // A finished round shows AGAIN too.
@@ -1638,6 +1641,13 @@ namespace layout
     printf(", \"best_texts\": ");
     putTexts(printedBy([&](M5Canvas &canvas) { drawGame(canvas, 0, best); }));
     printf("}}");
+    printf(",\n    {\"title\": \"HANGBOARD\", \"back\": ");
+    putRect(backChipRect());
+    printf(", \"content\": ");
+    putRect(hangBodyRect());
+    printf(", \"texts\": ");
+    putTexts(printedBy([](M5Canvas &canvas) { drawHang(canvas, 0, {true, 7, false}); }));
+    printf("}");
 
     printf("\n  ]");
     putStats();
