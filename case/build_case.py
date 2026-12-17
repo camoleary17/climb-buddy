@@ -7,7 +7,8 @@
 #   blender --background --python case/build_case.py
 #
 # Units are millimeters. Origin is the Core2 center.
-# +X speaker side, +Y out of the screen, +Z up toward the lid.
+# Facing the screen, the right side is -X (speaker) and the left side is +X
+# (USB-C and power). +Y is out of the screen. +Z is up toward the lid.
 
 import math
 import os
@@ -25,6 +26,8 @@ BALL_R = 76.0
 FACE_Y = 13.0
 CENTER = Vector((0.0, FACE_Y - BALL_R, -3.0))
 WALL = 3.2
+# Outer face of the flat base. High enough to sit, low enough that the ball stays round.
+BASE_Z = -63.0
 
 BOARD = (54.0, 16.5, 54.0)  # x, depth (y), z
 WINDOW = (44.2, 33.4)  # full lit area, plus a little for a 0.4 mm nozzle
@@ -143,6 +146,13 @@ def build_body():
     body.name = "Body"
     shade(body)
 
+    # Flat base, cut before the shell so the floor is solid plastic.
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0.0, CENTER.y, BASE_Z - 100.0))
+    base_cut = bpy.context.active_object
+    base_cut.scale = (220.0, 220.0, 200.0)
+    bpy.ops.object.transform_apply(scale=True)
+    difference(body, base_cut)
+
     shell = body.modifiers.new("shell", "SOLIDIFY")
     shell.thickness = WALL
     shell.offset = -1.0
@@ -187,18 +197,19 @@ def build_body():
     difference(body, mouth)
 
     # Real ports. Cutters are long so they reach the shell.
-    usb = rounded_box("usb", 90, 4.8, 11.2, 2.2, (-30, -8.22, 0.05))
+    # Left side of the front view is +X: USB-C slot and the power button.
+    usb = rounded_box("usb", 90, 4.8, 11.2, 2.2, (30, -8.22, 0.05))
     difference(body, usb)
     bpy.ops.mesh.primitive_cylinder_add(
         radius=4.6,
         depth=90,
-        location=(-30, -8.75, -13.07),
+        location=(30, -8.75, -13.07),
         rotation=(0, math.radians(90), 0),
         vertices=40,
     )
     difference(body, bpy.context.active_object)
 
-    # Speaker grille on the right, over the real speaker.
+    # Speaker grille on the right side of the front view.
     for iz in range(5):
         for iy in range(3):
             z = -12.0 + iz * 3.5
@@ -206,17 +217,17 @@ def build_body():
             bpy.ops.mesh.primitive_cylinder_add(
                 radius=1.05,
                 depth=80,
-                location=(30, y, z),
+                location=(-30, y, z),
                 rotation=(0, math.radians(90), 0),
                 vertices=16,
             )
             difference(body, bpy.context.active_object)
 
-    # Reset, on the bottom edge of the board.
+    # Reset, on the bottom edge of the board, speaker side.
     bpy.ops.mesh.primitive_cylinder_add(
         radius=2.5,
         depth=90,
-        location=(13.95, -8.75, -40),
+        location=(-13.95, -8.75, -40),
         vertices=24,
     )
     difference(body, bpy.context.active_object)
@@ -379,7 +390,7 @@ def report_fit(body):
         ("board corner", Vector((25.5, 0.1, 25.5))),
         ("board corner low", Vector((25.5, 0.1, -25.5))),
         ("board back corner", Vector((25.5, -16.4, 25.5))),
-        ("usb", Vector((-27, -8.2, 0))),
+        ("usb", Vector((27, -8.2, 0))),
     ]
     print("FIT (positive is open air, negative is inside the plastic)")
     inv = body.matrix_world.inverted()
