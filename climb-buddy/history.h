@@ -372,3 +372,33 @@ inline int historySessionAt(const History &h, int row) {
   }
   return newest - row;
 }
+
+// Attempts at this grade since its newest send, or since any other grade.
+// Retained climbs only, newest first: row 0, then the rest, and within a
+// session from the last kept byte backward. A skip does not count and does
+// not stop the walk. A send of this grade, or any other grade, stops it.
+// Dropped sessions are already gone.
+inline int historySameTries(const History &h, bool rope, int index) {
+  if (index == kGradeSkip) {
+    return 0;
+  }
+  int tries = 0;
+  for (int row = 0; row < historyRows(h); row++) {
+    int session = historySessionAt(h, row);
+    if (session < 0) {
+      break;
+    }
+    const HistSession &s = h.sessions[session];
+    for (int i = (int)s.kept - 1; i >= 0; i--) {
+      uint8_t climb = h.climbs[s.from + i];
+      if (climbSkipped(climb)) {
+        continue;
+      }
+      if (climbIsRope(climb) != rope || climbIndex(climb) != index || climbIsSend(climb)) {
+        return tries;
+      }
+      tries++;
+    }
+  }
+  return tries;
+}

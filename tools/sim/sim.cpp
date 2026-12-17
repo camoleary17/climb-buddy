@@ -200,6 +200,7 @@ namespace sim
     {"clock.ampm+", 270, 130, {254, 110, 40, 40}},
     {"clock.save", 229, 170, {164, 150, 130, 40}},
     {"clock.cancel", 91, 170, {26, 150, 130, 40}},
+    {"same", kSameRect.x + kSameRect.w / 2, kSameRect.y + kSameRect.h / 2, {kSameRect.x, kSameRect.y, kSameRect.w, kSameRect.h}},
   };
 #elif CLIMB_BUDDY_UI == CLIMB_BUDDY_UI_LOG_TILES
   // Each tool tile is as wide as its label, so these targets come from the
@@ -257,6 +258,7 @@ namespace sim
     {"clock.year-", 46, 130, {26, 110, 40, 40}},
     {"clock.year+", 136, 130, {116, 110, 40, 40}},
     {"undo", 284, 42, {252, 24, 64, 36}},
+    {"same", kSameRect.x + kSameRect.w / 2, kSameRect.y + kSameRect.h / 2, {kSameRect.x, kSameRect.y, kSameRect.w, kSameRect.h}},
     {"pet", 196, 120, {142, 60, 110, 95}},
     {"pet.dusty", 120, 160, kUntimed},
     {"log.gap", 160, 74, kUntimed},
@@ -1356,6 +1358,7 @@ namespace layout
     case HeldPart::Back: return overlay == kOverlayStats ? "stats BACK" : "play BACK";
     case HeldPart::Again: return "play AGAIN";
     case HeldPart::GradeCancel: return "bar CANCEL";
+    case HeldPart::Same: return "same problem";
     case HeldPart::None: break;
     }
     return "unnamed";
@@ -1377,6 +1380,8 @@ namespace layout
 
   std::map<std::string, Rect> touchAreas(void)
   {
+    // setup() clears history. A zeroed last grade is VB, which would draw a chip.
+    historyClear(history);
     std::map<std::string, Rect> areas;
     screen = Screen::Play;
     for (int c = 0; c < kCharacterCount; ++c)
