@@ -1775,6 +1775,14 @@ std::vector<Scenario> qaCases(void)
     expectText("PAGE 1/2"),tapLabel("NEXT"),wait(300),expectText("PAGE 2/2"),shot("pyramid"),expectText("V3"),
     tapLabel("PREV"),wait(300),expectText("V0"),tapLabel("RECORD"),wait(200),expectText("DAYS TOGETHER")
   }});
+  cases.push_back({"stick-three-jumps-finish-in-quiet-rest",kip,{
+    wait(600),tap("log"),wait(400),tap("break.timer"),wait(400),
+    tap("rest.start"),wait(400),tap("rest.stick"),wait(945),
+    tap("stick.jump"),wait(150),expectText("STUCK!"),wait(785),
+    expectText("MOVE 2/3"),tap("stick.jump"),wait(1470),
+    expectText("MOVE 3/3"),tap("stick.jump"),wait(800),
+    expectText("3 MOVES STUCK"),expectText("TIME LEFT"),expectNvs("happy",50),
+  }});
   cases.push_back({"stick-cost",kip,{
     wait(400),tap("log"),wait(300),tap("menu.more"),wait(300),tapLabel("REST MODE"),wait(300),
     tapLabel("START REST"),wait(300),tapLabel("STICK IT"),wait(500),expectText("TAP ON GREEN"),

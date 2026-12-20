@@ -27,16 +27,49 @@ inline void restIcon(M5Canvas &c, int id, int x, int y, int scale, bool lit = fa
   }
 }
 
-inline void restBuddy(M5Canvas &c, int who, int x, int feet, bool cheer, bool small) {
+inline Actor restBuddy(int who, int x, int feet, bool cheer, bool half) {
   const Character &ch = kCharacters[who];
   const ArtFrame &f = clipFrame(cheer ? ch.sendCheer : ch.happy,0);
-  bool flip = flipToFace(f,true);
-  if (small && gameHalf(who)) blitHalf(c,f,x-kSpriteW/4,feet-f.opaqueBottom/2,flip);
-  else blitSprite(c,f.pixels,x-kSpriteW/2,feet-f.opaqueBottom,flip);
+  int scale = half ? 2 : 1;
+  return {&f, x-kSpriteW/(2*scale), feet-f.opaqueBottom/scale, flipToFace(f,true)};
+}
+
+inline Actor stickBuddy(int who, const StickSheet &s) {
+  int t = s.flight;
+  int x = 43+78*s.ledge + 78*t/500;
+  int y = 137-14*s.ledge - 14*t/500 - 4*30*t*(500-t)/250000;
+  return restBuddy(who,x,y,t > 0,gameHalf(who));
+}
+
+inline Rect stickLedge(int i) {
+  return {43+i*78-29, 138-i*14, 58, 9};
+}
+
+const Rect kAimBar = {8,151,304,36};
+const Rect kStickCue = {0,34,320,18};
+
+inline void addStickDamage(Damage &damage, int who, const StickSheet &a, const StickSheet &b) {
+  if (a.motion != b.motion || a.ledge != b.ledge) addDamage(damage, kStickCue);
+  if (a.ledge != b.ledge) addDamage(damage, stickLedge(b.ledge));
+  if (a.ledge != b.ledge || (a.motion == RestBreak::Miss && b.motion == RestBreak::Aim)) {
+    // A landing moves the target. A retry makes it wider.
+    addDamage(damage, kAimBar);
+  } else if (a.markerX != b.markerX) {
+    addDamage(damage, {a.markerX-4,156,9,26});
+    addDamage(damage, {b.markerX-4,156,9,26});
+  }
+  if (a.flight != b.flight || a.ledge != b.ledge) {
+    auto mark = [&](const StickSheet &s) {
+      Actor actor = stickBuddy(who,s);
+      addDamage(damage, gameSpriteRect(*actor.frame,actor.x,actor.y,actor.flip,gameHalf(who)));
+    };
+    mark(a);
+    mark(b);
+  }
 }
 
 inline void drawAimBar(M5Canvas &c, const RestBreak &r) {
-  c.fillRect(8,151,304,36,kInk);
+  c.fillRect(kAimBar.x,kAimBar.y,kAimBar.w,kAimBar.h,kInk);
   c.fillRect(20,162,280,14,scale565(kPaper,1,3));
   c.fillRect(20+280*(r.target()-r.width)/1000,161,280*2*r.width/1000,16,kGood);
   int at = r.markerX();
@@ -44,17 +77,19 @@ inline void drawAimBar(M5Canvas &c, const RestBreak &r) {
   c.fillRect(at-2,157,5,24,kPaper);
 }
 
-inline void drawStick(M5Canvas &c, int who, const RestBreak &r) {
+inline void drawStick(M5Canvas &c, int who, const StickSheet &s) {
   for (int i=0; i<=3; ++i) {
-    int x = 43+i*78, y = 138-i*14;
-    c.fillRect(x-29,y,58,9,kInk);
-    c.fillRect(x-26,y+2,52,4,i <= r.ledge ? kGood : kName);
+    Rect r = stickLedge(i);
+    c.fillRect(r.x,r.y,r.w,r.h,kInk);
+    c.fillRect(r.x+3,r.y+2,52,4,i <= s.ledge ? kGood : kName);
   }
-  int t = r.motion == RestBreak::Jump ? r.flight : 0;
-  int x = 43+78*r.ledge + 78*t/500;
-  int y = 137-14*r.ledge - 14*t/500 - 4*30*t*(500-t)/250000;
-  restBuddy(c,who,x,y,t > 0,true);
-  drawAimBar(c,r);
+  Actor actor = stickBuddy(who,s);
+  bool half = gameHalf(who);
+  if (meetsClip(c,gameSpriteRect(*actor.frame,actor.x,actor.y,actor.flip,half))) {
+    if (half) blitHalf(c,*actor.frame,actor.x,actor.y,actor.flip);
+    else blitSprite(c,actor.frame->pixels,actor.x,actor.y,actor.flip);
+  }
+  drawAimBar(c,restMode);
 }
 
 inline const char *restLabel(int key) {
@@ -108,15 +143,15 @@ inline void drawRestControl(M5Canvas &c, int who, const MenuButton &button) {
 inline void drawRest(M5Canvas &c, const PlayScene &s) {
   const RestBreak &r = restMode;
   const RestPage p = r.page;
-  // Marker-only clips are completely covered by the bar. Avoid composing
-  // the backdrop, character, text and controls twice on each aiming tick.
-  if (p == RestPage::Stick) {
-    int32_t x,y,w,h;
-    c.getClipRect(&x,&y,&w,&h);
-    if (y == 156 && h == 26 && x >= 8 && x+w <= 312) {
-      drawAimBar(c,r);
-      return;
-    }
+  // These opaque regions fully replace the background. Mixed clips still
+  // need normal composition, including the score, countdown and footer.
+  if (p == RestPage::Catch && clipInside(c,kFieldRect)) {
+    drawField(c,s.overlay.game);
+    return;
+  }
+  if (p == RestPage::Stick && clipInside(c,kAimBar)) {
+    drawAimBar(c,r);
+    return;
   }
   c.fillScreen(kInk);
   c.pushImage(0,10,kBgW,kBgH,s.backdrop);
@@ -129,7 +164,8 @@ inline void drawRest(M5Canvas &c, const PlayScene &s) {
     bool done = p == RestPage::Done;
     bool setup = p == RestPage::Setup;
     title = setup ? "REST MODE" : done ? "BREAK COMPLETE" : r.result ? r.result : "TAKE A BREATHER";
-    restBuddy(c,s.who,55,149,done || (!setup && r.result),false);
+    Actor buddy = restBuddy(s.who,55,149,done || (!setup && r.result),false);
+    if (meetsClip(c,actorRect(buddy))) blitSprite(c,buddy.frame->pixels,buddy.x,buddy.y,buddy.flip);
     if (done || (!setup && r.result)) menuIcon(c,44,55,Heart);
     drawPanel(c,s.who,104,54,209,111);
     auto caption = [&](int y, const char *str, int size, uint16_t color) {
@@ -158,10 +194,10 @@ inline void drawRest(M5Canvas &c, const PlayScene &s) {
       const char *cue = r.motion == RestBreak::Miss ? "TRY AGAIN" :
                         r.motion == RestBreak::Jump ? "STUCK!" : "TAP ON GREEN";
       snprintf(line,sizeof(line),"MOVE %d/3   %s",r.ledge+1,cue);
-      drawStick(c,s.who,r);
+      drawStick(c,s.who,s.overlay.stick);
     }
-    c.fillRect(0,34,320,18,kInk);
-    drawCenteredText(c,0,34,320,18,line,1,kPaper);
+    c.fillRect(kStickCue.x,kStickCue.y,kStickCue.w,kStickCue.h,kInk);
+    drawCenteredText(c,kStickCue.x,kStickCue.y,kStickCue.w,kStickCue.h,line,1,kPaper);
   } else if (p == RestPage::CatchIntro || p == RestPage::Catch) {
     title = "CATCH";
     drawPanel(c,s.who,5,41,310,150);
@@ -181,5 +217,7 @@ inline void drawRest(M5Canvas &c, const PlayScene &s) {
   } else drawCenteredText(c,p == RestPage::Setup ? 80 : 0,0,p == RestPage::Setup ? 240 : 320,40,title,2,kName);
   ControlList buttons;
   menuControls(buttons);
-  for (int i=0; i<buttons.count; ++i) drawRestControl(c,s.who,buttons.buttons[i]);
+  for (int i=0; i<buttons.count; ++i) {
+    if (meetsClip(c,buttons.buttons[i].box)) drawRestControl(c,s.who,buttons.buttons[i]);
+  }
 }

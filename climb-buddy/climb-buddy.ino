@@ -18,7 +18,6 @@
 #include "play.h"
 #include "day.h"
 #include "rest.h"
-#include "rest_games.h"
 #include "export.h"
 #include "week.h"
 #include "trace.h"
@@ -1066,12 +1065,16 @@ Scene buildScene(uint32_t now) {
   BarButton pressed = held.part == HeldPart::Bar ? held.bar : BarButton::None;
   play.buttons = {overlay, pressed};
   play.overlay.kind = overlay;
+  play.overlay.pressed = held.part == HeldPart::Menu || held.part == HeldPart::Clock ? held.index : NoKey;
   When when = {clockYear, clockMonth, clockDay, clockHour, clockMinute};
   play.revision = nav.revision;
   if (restOverlay(overlay)) {
     play.overlay.seconds = restMode.seconds;
     play.overlay.quiet = restMode.page == RestPage::Quiet;
-    if (restMode.page == RestPage::Stick) play.overlay.markerX = restMode.markerX();
+    if (restMode.page == RestPage::Stick) {
+      play.overlay.stick = {restMode.markerX(), restMode.ledge,
+                            restMode.motion == RestBreak::Jump ? restMode.flight : 0, restMode.motion};
+    }
   } else if (overlay == kTraining) play.overlay.seconds = workout.seconds;
   if (overlay == kOverlayNone && !play.call.on) {
     Shortcuts &a = play.shortcuts;
@@ -1127,7 +1130,7 @@ Scene buildScene(uint32_t now) {
     if (a.rest && play.bubble.on)
       play.bubble.x = std::min(play.bubble.x, kRestShortcut.x - kBubbleW - 8);
   } else if (overlay == kOverlayClock) {
-    play.overlay.clock = {when, held.part == HeldPart::Clock ? held.clock : ClockControl::None, needClock};
+    play.overlay.clock = {when, nav.field, needClock};
   } else if (overlay == kOverlayStats) {
     play.overlay.stats = {currentStatsBoard()};
   } else if (overlay == kOverlayGame) {
@@ -1400,13 +1403,10 @@ void stepRestMode(uint32_t now) {
                         now-restMode.startAt >= uint32_t(restMode.total)*1000)) {
     RestPage before = restMode.page;
     int seconds = restMode.seconds;
-    auto motion = restMode.motion;
     if (restMode.tick(now)) {
-      // Aiming and plain countdowns only move the marker or change digits.
+      // Stick It and the countdown track their own moving regions.
       // The footer changes when a new game/extension becomes available.
-      bool aim = before == RestPage::Stick && motion == RestBreak::Aim && restMode.motion == motion;
-      if (before != restMode.page || (before == RestPage::Stick && !aim) ||
-          before == RestPage::Recall || before == RestPage::Pairs ||
+      if (before != restMode.page || before == RestPage::Recall || before == RestPage::Pairs ||
           (seconds > 10 && restMode.seconds <= 10) || (seconds > 570 && restMode.seconds <= 570))
         ++nav.revision;
     }
@@ -1773,6 +1773,9 @@ bool handleTouch(uint32_t now) {
     Held was = held;
     held = {};
     if (!was.repeating) {
+      // Press feedback and clock edits have their own damage. Other menu
+      // actions can replace the contents of a page without changing its kind.
+      if (was.part == HeldPart::Menu && overlay != kOverlayClock) ++nav.revision;
       release(was);
     }
     return true;
@@ -1782,6 +1785,7 @@ bool handleTouch(uint32_t now) {
     int dx = abs(owner->x-dragX), dy = owner->y-dragY;
     if (!dragScroll && abs(dy) >= 30 && abs(dy) > dx) {
       changePage(dy < 0 ? 1 : -1);
+      ++nav.revision;
       dragScroll = true;
       held = {};
       return true;
@@ -1806,6 +1810,7 @@ bool handleTouch(uint32_t now) {
       (adjustWorkout || (held.part == HeldPart::Clock && isStepper(held.clock)))) {
     if (adjustWorkout) {
       trainingAction(held.index,now);
+      ++nav.revision;
       // At the limit the stepper disappears. Disarm this finger immediately.
       if (!sameHeld(heldAt(owner->x,owner->y),held)) held = {};
     } else applyClock(held.clock);
@@ -1832,7 +1837,6 @@ void loop() {
     else sleepNow();
     return;
   }
-  if (changed) ++nav.revision;
   uint32_t now = millis();
   if (!changed && (int32_t)(now - nextFrameAt) < 0) {
     delay(1);
