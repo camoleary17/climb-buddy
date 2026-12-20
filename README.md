@@ -1,4 +1,4 @@
-# climb-buddy
+# Stoki
 
 A pocket climbing pet for the M5Stack Core2. Log the session, and a pixel-art climber keeps the streak honest.
 
@@ -11,9 +11,9 @@ A pocket climbing pet for the M5Stack Core2. Log the session, and a pixel-art cl
 
 ## What it does
 
-Showing up is the whole sport. climb-buddy is a small game you can keep by the chalk bag: you tell it what you did today, and one of four climbers lives with that record.
+Stoki lives on your chalk bag. On first boot the four friends arrive to the Roll Call jingle. Once you choose a climber, their [own intro and sound](tools/startup/README.md) play when you power on or reset. Wake from sleep to return directly to your session.
 
-Pick Dusty, Kip, Craggy, or Momo. Log an attempt, a send, a warm-up, training, endurance, or a rest. Happiness rises when you log, and it drops when a day goes by with nothing written down. The climber's mood follows, and so do the weather and the place they stand in. Log enough days and they grow through five stages, put on a bit of gear, and keep a streak.
+Pick Dusty, Kip, Craggy, or Momo. Log an attempt, a send, a warm-up, training, endurance, or a rest. Climbing and training earn happiness. A logged rest restores energy and can protect your streak. The climber's mood follows, and so do the weather and the place they stand in. Log enough days and they grow through five stages, put on a bit of gear, and keep a streak.
 
 All four climbers share one pet. Turn the board off and it still remembers who you picked, the happiness, and the record. The pictures live in the sketch, on the board's flash, at the size they were drawn.
 
@@ -21,15 +21,24 @@ All four climbers share one pet. Turn the board off and it still remembers who y
 
 ## Features
 
+- Four guided workouts with saved plans, a 30-workout history, and independent vibration and audio controls
 - Four climbers, each with a painted place, a mood, and a send that climbs and cheers
 - One shared pet: happiness, energy, today's log, session counts, and a record saved on the board
-- A grade on every attempt and send, boulder VB through V17 or rope 5.0 through 5.15d, and a history of the last 30 sessions
+- Optional grades from VB through V17 or 5.0 through 5.15d, one-tap retries and up to 30 sessions of history
 - Five stages, from Rookie to Legend, with head gear that shows up on a level-up
-- A 15-second undo, an onboard clock, and a stats sheet for days together, climbs, sends, and streaks
+- A 15-second undo, editable open sessions, an onboard clock and a progress screen
 - Night from 9 pm to 7 am: the climber sleeps, and a night climb wears a headlamp
 - A 7 pm call, with a short tune and a buzz, on a day with nothing logged
 - The screen dims, then the board sleeps, so the battery lasts longer
-- Catch, a 25-second tilt game opened from the log sheet
+- Rest Mode with a countdown, a vibration cue and four optional games
+
+## Training and Rest Mode
+
+| Training | Rest Mode |
+| --- | --- |
+| ![Choose a workout](sprites/previews/training.png) | ![Choose a game or just rest](sprites/previews/rest-mode.png) |
+| ![Recovery between sets](sprites/previews/recovery.png) | ![Watch a route in Beta Recall](sprites/previews/rest-recall.png) |
+| ![Saved 4×4 results](sprites/previews/workout-history.png) | ![Quiet countdown](sprites/previews/rest-quiet.png) |
 
 ## Meet the crew
 
@@ -109,36 +118,37 @@ tools/compile.sh
 
 ## How to play
 
-The first time the board turns on, it opens a cave. Tap a climber, read the short note, and press **CONFIRM**. **BACK** on that note returns to the cave. If the clock has never been set, the time screen comes next, and **CANCEL** stays dim so the pet starts on a real date. A later boot skips a step the board has already saved.
+<p>
+  <img src="sprites/previews/log-top.png" width="320" alt="Dusty's menu with Activities, Session, Progress, More, History and Climber">
+  <img src="sprites/previews/grade-boulder-top.png" width="320" alt="The first page of boulder grades, with separate Cancel and Ungraded buttons">
+</p>
 
-Every button darkens under your finger and acts when you lift. Slide off before you lift to cancel. The three circles on the bezel under the screen are **ATTEMPT**, **LOG**, and **SEND**.
+Pick a climber in the cave and tap **CONFIRM**. If prompted, select each clock field, use **−** or **+** and tap **SAVE**. All four climbers share your record.
 
-- **ATTEMPT** logs an attempt. A grade sheet opens first. Happiness goes up by 2 once you pick a grade or tap **SKIP**.
-- **SEND** logs a send. The same sheet opens, titled **SEND**. Happiness goes up by 10, and the climber climbs, cheers, and comes home.
-- That sheet has **BOULDER** (VB through V17) and **ROPE** (5.0 through 5.15d). Three rows show, and a drag scrolls the rest. **SKIP** logs the climb with no grade. **CANCEL** closes the sheet and logs nothing. **SEND** stays dim. The sheet remembers the last list you used and the last grade you picked on it.
-- **LOG** opens the log sheet. Warm-up is +3, training is +5, endurance is +5, and rest adds no happiness.
-  A rest protects the day from the daily drop on at most two days of the Monday week. A climb, warm-up, training, or endurance protects the day and does not use those days.
-  **N ATT M SEND** on the title line shows today's attempts and sends, and it turns gold when today's happiness hits the cap of 100.
-  **SESSION** shows this session's counts. Tap **END SESSION**, then **CONFIRM**, to start those counts over. **BACK** leaves the counts as they are. Under the tiles: **CLIMBER**, **CLOCK**, **STATS**, and **PLAY**. **HISTORY** is the wide tile under them. Drag the sheet to bring it up.
-- Tap the climber to pet them. They hop, two hearts float up, and the numbers stay where they are.
-- Hold the play screen for about a second and a half to open the cave again. **BACK** there keeps the current climber.
-- For 15 seconds after a log, **UNDO** sits at the top right. Tap it to take that log back, grade included.
+The three circles below the screen follow the buttons above them. On the home screen they are **ATTEMPT**, **MENU** and **SEND**. Slide off a button before lifting to cancel it.
 
-Logging can add at most 100 happiness in a day, and the meter stops at 100. A day with nothing logged costs 10, at midnight if the board is on, or at the next boot if it is off. A new pet starts at 50. Those numbers live in `climb-buddy/rewards.h`.
+- Tap **ATTEMPT** (+2) or **SEND** (+10). You can switch between them before saving. Tap a grade to record it. If a different day has started since the last open entry, choose **CONTINUE** or **NEW SESSION**. **USE LAST** repeats the grade shown, **UNGRADED** skips the grade, and **CANCEL** leaves the log unchanged. Use the arrows or swipe vertically to change pages.
+- **RETRY** logs another attempt at the last graded climb. It stays visible with the receipt. **PREV SESSION** identifies a grade from an earlier visit. **SESSION** stays in its own spot. Tap **UNDO** within 15 seconds to reverse your latest log, edit or deletion. If the board says **NOT SAVED**, keep it powered and tap **RETRY SAVE**. **VIEW LOG** allows read-only review while a write is pending.
+- **MENU → ACTIVITIES** shows the happiness and energy change for a warm-up, training, endurance or rest. Tap the climber's **REST?** bubble to open this screen with Rest highlighted.
+- **ACTIVITIES → TRAINING** opens [guided workouts](docs/device-guide.md#guided-training). Set a duration for 7-second hangs with 3 seconds off, track attempts and sends through four sets of four boulders with a rest timer, or try 10-second hangs and easy continuous ARC climbing. **QUICK LOG** records one training activity immediately. For multiple repeater sets, choose **SETS**. **HISTORY → USE PLAN** brings an earlier workout back to setup.
+- **SESSION → VIEW / EDIT** lets you change a climb, switch an activity's type or delete an entry. Use **FILTER** to find matching entries. **BACK** and **HOME** keep the session open. Use **KEEP** to change an attempt to a send without reselecting its grade. Choose **END SESSION → SAVE & END** to finish.
+- **MENU → HISTORY** shows three sessions per page, newest first. Tap a row for the breakdown. **NOW** marks the open session. A **+** marks activity on multiple dates. Reopening a session alone leaves its dates unchanged. Tap the latest closed session and **REOPEN** to make corrections before the next log. **LIMITS** explains how much history fits.
+- When correcting the clock with open logs, review both dates and choose **KEEP DATES** or **MOVE & SAVE**.
+- Tap the climber to pet them. Hold the scenery for 1.5 seconds or choose **MENU → CLIMBER** to change climbers.
+
+Logging can add at most 100 happiness in a day, and the meter stops at 100. An unprotected day costs 10, at midnight if the board is on, or at the next boot if it is off. A new pet starts at 50. Those numbers live in `climb-buddy/rewards.h`.
 
 The **HAPPY** meter is red at 30 or below, amber from 31 to 60, and green above 60. Sad is the grey place, with rain, and the climber slumped. Okay is a calm idle. Happy, they pace or bounce and a heart pops up. Energy starts at 100. Climbing and training spend it, a logged rest brings a lot back, and each new day brings a little. Below 35 the climber looks tired and a bubble asks **REST?**. A log still earns its points at any energy, including zero.
 
-With no sheet, cave, or Catch open, the bottom of the play scene shows **N ATT M SEND** for today and the last grade logged today when there is one.
+**MENU → PROGRESS** shows stage, days together, climbs, sends, streaks, weekly happiness and personal bests. Tap **PYRAMID** for sends by grade. **MORE** contains the clock, Rest Mode, settings and help.
 
-**STATS** is the record: stage, days together, climbs, sends, the streak, and this week's happiness. **PLAY** starts Catch. Holds drop for 25 seconds, and you tilt the board to run the climber along the pad. A hold scores 1 and a gold hold scores 3. The score lasts until the board restarts, and the pet's happiness stays as it was.
+Tap **REST** within 15 seconds of an attempt or choose **MENU → MORE → REST MODE**. Set the break length, then tap **START REST**. Play **Beta Recall**, **Gear Pairs**, **Stick It** or **Catch**, or pick **JUST REST**. The same countdown runs throughout the break. Two short vibrations mark the end. A timed break leaves your log and pet stats alone. Use **MENU → ACTIVITIES → REST** to log a rest activity.
 
 From 9 pm to 7 am the place switches to its night picture, the climber sleeps at home, and an attempt or a send is a night climb in a headlamp. At 7 pm, if the day has nothing logged, the board calls: the screen lights, a short tune plays, the board buzzes, and the climber waves. Leave it alone and the screen dims after a minute, then the board sleeps after 90 seconds. A tap wakes it.
 
-Growth is counted in logged days, rest included. A day with several logs still counts once. The pet starts as Rookie, then Scrambler at 3 logged days, Sender at 7, Crusher at 30, and Legend at 100. The log that reaches a new stage plays a short **LEVEL UP!**.
+Growth counts protected days. A logged rest can protect up to two days per Monday week. A day with several logs still counts once. The pet starts as Rookie, then Scrambler at 3 logged days, Sender at 7, Crusher at 30, and Legend at 100. The log that reaches a new stage plays a short **LEVEL UP!**.
 
-**HISTORY** lists the last 30 sessions, newest first, two at a time. **2 OF N** shows when there are more. The one still open is **NOW**. A closed one shows its date, and a **+** when it ran past midnight. Each row shows the date and the short counts, and the hardest grade on a second line. Tap a row for that session: boulder grades and rope grades, sends then attempts, and a count of climbs with no grade. An attempt or a send opens a session. Warm-up, training, endurance, and rest do not. The session stays open across midnight and closes when you confirm **END SESSION**. Undo of the last climb takes that grade back out. If it was the only climb, the session goes too. The log sheet shows **MORE** at the bottom while **HISTORY** is still below it, and **MORE** goes away once the sheet scrolls.
-
-The board saves the pet and the grade history together, so a power cut keeps both or keeps the previous save. A board that ran an older version of the sketch keeps its numbers and starts with an empty history.
+The board saves the pet and history together. This release imports older saves, including the earlier Rest Mode journals. Avoid downgrading after upgrading. Logging detailed workouts creates a version 6 save. A session can span multiple days and restarts. Entries carried over from the old grade history remain visible and read-only. See the device guide for storage limits.
 
 The clock, the evening call's quiet hours, and the full grade and history rules are in the [device guide](docs/device-guide.md).
 

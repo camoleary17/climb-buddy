@@ -10,15 +10,59 @@
 
 // One blob, one commit: a power cut keeps either the whole old save or the
 // whole new one. Firmware before the blob saved each field under its own key.
-// Version 2 is the 120-byte pet. Version 3 is that image plus a 640-byte
-// history tail; the version byte is the only change inside the first 120
-// bytes, so a version 2 pet loads with its progress and an empty history.
-// Version 4 adds the week's protected-rest count, so the pet image is 124
-// bytes and the history tail starts later. History records are unchanged.
-// A version 3 save loads with that count at 0.
+// Version 3 is this 120-byte image with a 640-byte history tail. The version
+// byte is the only change inside the first 120 bytes, so a version 2 pet loads
+// with its progress and an empty history.
 const uint8_t kSaveVersion = 2;
 const uint8_t kSaveVersion3 = 3;
 const uint8_t kSaveVersion4 = 4;
+const int kV3Bytes = 120 + kHistBytes;
+const int kMainBytes = 124 + kHistBytes;
+const int kV4Bytes = kMainBytes + sizeof(Journal);
+const uint8_t kSaveVersion5 = 5;
+const int kV5Bytes = kV4Bytes + sizeof(History::activityDates);
+// Version 6 appends workout details to either journal layout in the same
+// atomic NVS write. Leave unmodified v4 and v5 saves compact.
+const uint8_t kSaveVersion6 = 6;
+const int kStateBytes = kV5Bytes + sizeof(WorkoutLog);
+
+inline WorkoutPreset loadWorkoutPreset() {
+  Preferences prefs;
+  WorkoutPreset preset;
+  if (!prefs.begin("climb-buddy",true)) return preset;
+  size_t n = prefs.getBytes("workout1",&preset,sizeof(preset));
+  prefs.end();
+  return n == sizeof(preset) && preset.valid() ? preset : WorkoutPreset{};
+}
+
+inline bool saveWorkoutPreset(const WorkoutPreset &preset) {
+  Preferences prefs;
+  if (!prefs.begin("climb-buddy",false)) return false;
+  size_t n = prefs.putBytes("workout1",&preset,sizeof(preset));
+  prefs.end();
+  return n == sizeof(preset);
+}
+
+struct Options {
+  bool retry, reminder, sound;
+};
+Options options = {true, true, true};
+
+inline void loadOptions() {
+  Preferences prefs;
+  if (!prefs.begin("climb-buddy", true)) return;
+  uint8_t flags = prefs.getUChar("options", 7);
+  prefs.end();
+  options = {bool(flags & 1), bool(flags & 2), bool(flags & 4)};
+}
+
+inline bool saveOptions() {
+  Preferences prefs;
+  if (!prefs.begin("climb-buddy", false)) return false;
+  size_t wrote = prefs.putUChar("options", options.retry | (options.reminder << 1) | (options.sound << 2));
+  prefs.end();
+  return wrote == 1;
+}
 
 // The version 2 and 3 pet, without the rest-day count.
 struct StatsV3 {
@@ -56,9 +100,6 @@ struct Saved {
 // The bytes on flash. A change of layout needs a new kSaveVersion.
 static_assert(sizeof(Saved) == 124, "Saved changed size");
 static_assert(sizeof(Pet) == sizeof(PetV3) + sizeof(int), "rest count is one int on the pet");
-
-const int kStateBytes = sizeof(Saved) + kHistBytes;
-const int kSaveV3Bytes = sizeof(SavedV3) + kHistBytes;
 
 // Version 1 kept one pet: the climber's happiness, day, and session.
 struct SavedV1 {
@@ -138,22 +179,33 @@ inline Pet petFromV3(const PetV3 &from) {
   return to;
 }
 
-inline void savePet(const Pet &p, const World &w) {
+inline bool savePet(const Pet &p, const World &w) {
   TracedPreferences prefs;
   if (!prefs.begin("climb-buddy", false)) {
-    return;
+    return false;
   }
   static uint8_t blob[kStateBytes];
   memset(blob, 0, sizeof(blob));
   Saved saved;
   memset(&saved, 0, sizeof(saved));
-  saved.version = kSaveVersion4;
+  // Continue writing compact v4 unless a clock correction separated the
+  // original activity dates from the replay timeline.
+  bool separate = memcmp(history.activityDates, history.journal.dates, sizeof(history.activityDates)) != 0;
+  saved.version = history.workouts.count ? kSaveVersion6 : separate ? kSaveVersion5 : kSaveVersion4;
   storePet(saved.pet, p);
   saved.world.lastCallYmd = w.lastCallYmd;
   memcpy(blob, &saved, sizeof(saved));
   historyPack(history, blob + sizeof(saved));
-  prefs.putBytes("state", blob, sizeof(blob));
+  memcpy(blob + kMainBytes, &history.journal, sizeof(Journal));
+  if (separate) memcpy(blob + kV4Bytes, history.activityDates, sizeof(history.activityDates));
+  size_t size = separate ? kV5Bytes : kV4Bytes;
+  if (history.workouts.count) {
+    memcpy(blob+size,&history.workouts,sizeof(WorkoutLog));
+    size += sizeof(WorkoutLog);
+  }
+  size_t wrote = prefs.putBytes("state", blob, size);
   prefs.end();
+  return wrote == size;
 }
 
 // Older saves kept only the day, so a logged day counts as this firmware
@@ -177,11 +229,8 @@ inline void countSavedDay(Pet &p) {
   p.stats.totalLogs = day.attempts + day.sends + day.warm + day.train + day.endure + day.rest;
 }
 
-// The pet starts new, and a save fills in what it kept: version 4 the pet
-// (including the week's rest count), the world, and the history, version 3
-// the same with the count at 0, version 2 the pet and the world, and older
-// saves the happiness, the day, and the session. History starts empty unless
-// the blob is a whole version 3 or 4.
+// Version 4 adds the open-session journal to version 3 history. Version 2
+// kept the pet and world. Older saves kept happiness, the day and session.
 inline void loadState(Pet &p, World &w, History &h) {
   p = kNewPet;
   w = {};
@@ -193,27 +242,54 @@ inline void loadState(Pet &p, World &w, History &h) {
   static uint8_t blob[kStateBytes];
   memset(blob, 0, sizeof(blob));
   size_t got = prefs.getBytes("state", blob, sizeof(blob));
+  Saved saved;
+  memcpy(&saved, blob, sizeof(saved));
   SavedV1 v1 = {};
   if (got == sizeof(SavedV1)) {
     memcpy(&v1, blob, sizeof(v1));
   }
-  if (got == kStateBytes && blob[0] == kSaveVersion4) {
-    Saved saved;
-    memcpy(&saved, blob, sizeof(saved));
-    p = saved.pet;
-    w = saved.world;
-    historyUnpack(h, blob + sizeof(Saved));
-  } else if (got == kSaveV3Bytes && blob[0] == kSaveVersion3) {
-    SavedV3 saved;
-    memcpy(&saved, blob, sizeof(saved));
-    p = petFromV3(saved.pet);
-    w = saved.world;
-    historyUnpack(h, blob + sizeof(SavedV3));
-  } else if (got == sizeof(SavedV3) && blob[0] == kSaveVersion) {
-    SavedV3 saved;
-    memcpy(&saved, blob, sizeof(saved));
-    p = petFromV3(saved.pet);
-    w = saved.world;
+  const bool workouts = blob[0] == kSaveVersion6 &&
+                        (got == kV4Bytes+sizeof(WorkoutLog) || got == kV5Bytes+sizeof(WorkoutLog));
+  // The earlier menu firmware used the same version numbers with a smaller
+  // pet (no weekRests) in both the head and journal. Identify it by length.
+  const int oldJournal = kV3Bytes + 628;
+  bool old = (got == oldJournal && blob[0] == kSaveVersion4) ||
+             (got == oldJournal + sizeof(h.activityDates) && blob[0] == kSaveVersion5);
+  if (workouts || old || (got == kV5Bytes && blob[0] == kSaveVersion5) ||
+      ((got == kMainBytes || got == kV4Bytes) && blob[0] == kSaveVersion4) ||
+      (got == kV3Bytes && blob[0] == kSaveVersion3) ||
+      (got == sizeof(SavedV3) && blob[0] == kSaveVersion)) {
+    const bool legacy = old || blob[0] <= kSaveVersion3;
+    if (legacy) {
+      SavedV3 image;
+      memcpy(&image,blob,sizeof(image));
+      p = petFromV3(image.pet);
+      w = image.world;
+    } else {
+      p = saved.pet;
+      w = saved.world;
+    }
+    if (got < kV3Bytes) return prefs.end();
+    historyUnpack(h, blob + (legacy ? sizeof(SavedV3) : sizeof(Saved)));
+    if (workouts) {
+      got -= sizeof(WorkoutLog);
+      memcpy(&h.workouts,blob+got,sizeof(WorkoutLog));
+      if (!h.workouts.valid()) h.workouts = {};
+    }
+    if (old || got >= kV4Bytes) {
+      if (old) {
+        PetV3 initial;
+        memcpy(&initial,blob+kV3Bytes,sizeof(initial));
+        h.journal.initial = petFromV3(initial);
+        memcpy(h.journal.dates,blob+kV3Bytes+sizeof(initial),628-sizeof(initial));
+      } else memcpy(&h.journal,blob+kMainBytes,sizeof(Journal));
+      size_t end = old ? oldJournal : kV4Bytes;
+      if (got > end) memcpy(h.activityDates, blob+end, sizeof(h.activityDates));
+      else memcpy(h.activityDates, h.journal.dates, sizeof(h.activityDates));
+      updateActivityRange(h);
+    } else h.journal.first = openEntries(h);
+    // The two-byte session mark can make a packed v1 history exceed 640.
+    historyMakeRoom(h,0);
   } else if (got == sizeof(SavedV1) && v1.version == 1) {
     p.happiness = v1.happiness;
     p.progress = v1.progress;

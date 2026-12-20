@@ -13,8 +13,8 @@ inline void addHistVerCases(std::vector<Scenario> &cases) {
   const Seed kip = {1, 50, true};
   cases.push_back({"a-wider-record-still-shows-the-graded-send-after-reboot", kip, {
     wait(200), tap("send.only"), wait(250), tapLabel("V4"), wait(400), reboot(), wait(400),
-    tap("log"), wait(200), slide("log.pan-from", "log.pan-to"), wait(200), tap("log.history"), wait(300),
-    expectText("NOW"), expectText("V4"), expectText("1S"), expectNvs("happy", 60),
+    tap("log"), wait(200), tap("log.history"), wait(300),
+    expectText("NOW"), expectText("V4"), expectText("1 SENT"), expectNvs("happy", 60),
   }});
 
   // A version 1 log: two 8-byte sessions, then their climbs. Mark is not stored.
@@ -158,7 +158,7 @@ inline void addHistVerCases(std::vector<Scenario> &cases) {
 
   History added;
   historyClear(added);
-  historyAdd(added, true, false, 5, 0);
+  historyAdd(added, kNewPet, packClimb(true, false, 5));
   int bornMinute = clockHour * 60 + clockMinute;
   if (bornMinute < 0) {
     bornMinute = 0;

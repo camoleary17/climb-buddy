@@ -46,6 +46,13 @@ check() {
 	fi
 }
 
+host_test() {
+    "${CXX:-c++}" -std=c++17 -O2 "$1" -o "$logs/$2" && "$logs/$2"
+}
+
+check startup host_test tools/startup/test.cpp startup-test
+check training host_test tools/training_test.cpp training-test
+check rest-mode host_test tools/rest_test.cpp rest-test
 check generated tools/check_generated.sh
 check text-layout env SIM_SANITIZE=$sanitize python3 tools/check_text_layout.py
 check acceptance env SIM_SANITIZE=$sanitize python3 tools/sim/qa.py --out "$logs/acceptance"

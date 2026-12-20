@@ -83,7 +83,7 @@ def save_shot(out, scenario, name):
 
 
 def grade_history(sim, work):
-    """The grade sheet, scrolling log, history, and one session, from the sketch."""
+    """Grade pages, menu, activities, history and one session, from the sketch."""
     for scenario in ("grades-preview", "history-preview"):
         out, _segments = run(sim, scenario, work)
         if scenario == "grades-preview":
@@ -126,7 +126,7 @@ def main():
 
     sheet(TITLES, ("sad", "okay", "happy", "send"),
           [[screens[(n, m)] for m in ("sad", "okay", "happy", "send")] for n in NAMES], OUT / "scenes.png")
-    sheet(TITLES, ("Play", "Log", "Summary", "Clock", "Note"),
+    sheet(TITLES, ("Home", "Menu", "Session", "Clock", "Climber"),
           [[screens[(n, m)] for m in ("happy", "log", "summary", "clock", "select-info")] for n in NAMES],
           OUT / "text-audit.png", title="Text audit")
     bars = Image.new("RGB", (320 * 3, 40 * 3 * 4))

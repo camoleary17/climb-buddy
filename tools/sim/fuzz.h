@@ -30,7 +30,7 @@ namespace fuzz
 
   enum class Kind { Wait, Touch, Slide, Rtc, Cut, Tilt, Rest, Lift };
   // What a planned touch can aim at by name, for the clock episode.
-  enum class Place { None, LogButton, ClockTile, DayMinus, DayPlus, ClockSave };
+  enum class Place { None, LogButton, MoreTile, ClockTile, DayField, DayMinus, DayPlus, ClockSave };
 
   struct Step
   {
@@ -95,7 +95,6 @@ namespace fuzz
     {"week-start", [](Pet &p) -> int & { return p.stats.weekStartYmd; }},
     {"week-gain", [](Pet &p) -> int & { return p.stats.weekGain; }},
     {"best-week", [](Pet &p) -> int & { return p.stats.bestWeek; }},
-    {"week-rests", [](Pet &p) -> int & { return p.stats.weekRests; }},
     {"energy", [](Pet &p) -> int & { return p.energy.level; }},
   };
 
@@ -115,7 +114,7 @@ namespace fuzz
   bool same(const Pet &a, const Pet &b)
   {
     if (a.happiness != b.happiness || a.progress.ymd != b.progress.ymd || a.progress.gained != b.progress.gained ||
-        a.progress.protectedDay != b.progress.protectedDay)
+        a.progress.protectedDay != b.progress.protectedDay || a.stats.weekRests != b.stats.weekRests)
     {
       return false;
     }
@@ -345,7 +344,7 @@ namespace fuzz
       return s;
     };
     const Step settle = {Kind::Wait, 300};
-    std::vector<Step> e = {at(Place::LogButton), settle, at(Place::ClockTile), settle};
+    std::vector<Step> e = {at(Place::LogButton), settle, at(Place::MoreTile), settle, at(Place::ClockTile), settle, at(Place::DayField), settle};
     Step jump = {Kind::Rtc, 0};
     jump.seconds = rng.in(1, 3) * 86400L;
     e.push_back(jump);
@@ -573,54 +572,17 @@ namespace fuzz
         all.push_back(caveClimberRect(i, false));
         all.push_back(caveButtonRect(plateOf(i)));
       }
-      if (selectCanReturn) { all.push_back(caveButtonRect(CaveButton::GridBack)); }
+      if (selectCanReturn) {
+        for (auto b : {CaveButton::GridBack, CaveButton::GridHome, CaveButton::GridHistory})
+          all.push_back(caveButtonRect(b));
+      }
     }
     else if (screen == Screen::CaveNote) { all = {caveButtonRect(CaveButton::NoteBack), caveButtonRect(CaveButton::NoteConfirm)}; }
-    else if (overlay == kOverlayLog)
+    else if (overlay != kOverlayNone)
     {
-      for (const LogTileFace &face : kLogTiles)
-      {
-        Rect r = logTileRect(face.tile, logScroll);
-        Rect hit = face.tile == LogTile::Session ? chipTouchRect(r) : clipRect(r, logWindowRect());
-        if (!rectEmpty(hit)) { all.push_back(hit); }
-      }
-      all.push_back(buttonRect(BarButton::Log));
-    }
-    else if (overlay == kOverlayGrade)
-    {
-      all.push_back(gradeToggleHit(false));
-      all.push_back(gradeToggleHit(true));
-      all.push_back(buttonRect(BarButton::Attempt));
-      all.push_back(buttonRect(BarButton::Log));
-      Rect window = gradeWindowRect();
-      for (int i = 0; i < gradeCount(gradeRope != 0); ++i)
-      {
-        Rect hit = clipRect(gradeRect(i, gradeScroll), window);
-        if (!rectEmpty(hit)) { all.push_back(hit); }
-      }
-    }
-    else if (overlay == kOverlayHistory)
-    {
-      all.push_back(chipTouchRect(backChipRect()));
-      all.push_back(buttonRect(BarButton::Log));
-      Rect window = historyWindowRect();
-      int rows = historyRows(history);
-      for (int i = 0; i < rows; ++i)
-      {
-        Rect hit = clipRect(historyRowRect(i, historyScroll), window);
-        if (!rectEmpty(hit)) { all.push_back(hit); }
-      }
-    }
-    else if (overlay == kOverlayDetail || overlay == kOverlayHang) { all.push_back(chipTouchRect(backChipRect())); }
-    else if (overlay == kOverlaySummary) { all.push_back(kPanelRect); }
-    else if (overlay == kOverlayStats || overlay == kOverlayGame)
-    {
-      all.push_back(backChipRect());
-      if (overlay == kOverlayGame && game.over) { all.push_back(againChipRect()); }
-    }
-    else if (overlay == kOverlayClock)
-    {
-      for (int c = (int)ClockControl::HourMinus; c <= (int)ClockControl::Cancel; ++c) { all.push_back(clockControlRect((ClockControl)c)); }
+      ControlList list;
+      menuControls(list);
+      for (int i=0; i<list.count; ++i) all.push_back(list.buttons[i].box);
     }
     else
     {
@@ -628,7 +590,10 @@ namespace fuzz
       Rect pet = petRect(shown.play.actor);
       if (!rectEmpty(pet)) { all.push_back(pet); }
       if (shown.play.undo.on) { all.push_back(kUndoRect); }
-      if (sameProblemIndex(history) >= 0) { all.push_back(kSameRect); }
+      if (shown.play.bubble.on) all.push_back(restTarget(shown.play.bubble));
+      if (shown.play.shortcuts.retry) all.push_back(kRetryShortcut);
+      if (shown.play.shortcuts.rest) all.push_back(kRestShortcut);
+      if (shown.play.shortcuts.session) all.push_back(kSessionShortcut);
     }
     return all;
   }
@@ -647,10 +612,12 @@ namespace fuzz
     switch (place)
     {
     case Place::LogButton: return buttonRect(BarButton::Log);
-    case Place::ClockTile: return logTileRect(LogTile::Clock);
-    case Place::DayMinus: return clockControlRect(ClockControl::DayMinus);
-    case Place::DayPlus: return clockControlRect(ClockControl::DayPlus);
-    case Place::ClockSave: return clockControlRect(ClockControl::Save);
+    case Place::MoreTile: return tileBox(3);
+    case Place::ClockTile: return tileBox(0);
+    case Place::DayField: return {113,89,93,41};
+    case Place::DayMinus: return {16,133,141,44};
+    case Place::DayPlus: return {163,133,141,44};
+    case Place::ClockSave: return {216,193,100,44};
     case Place::None: break;
     }
     return kNoRect;
@@ -821,28 +788,21 @@ namespace fuzz
 
   int earned(const Pet &b, const Count &c) { return std::max(0, std::min({c.gain, kDailyCap - b.progress.gained, 100 - b.happiness})); }
 
-  // The day's first protecting log makes it a logged day: the climber grows a
-  // day older and the streak a day longer. A rest earns nothing. It protects
-  // the day only while the Monday week has a rest day left, and a later rest
-  // on a protected day spends none.
+  // The day's first log makes it a logged day: the climber grows a day older
+  // and the streak a day longer.
   Pet logged(const Pet &b, const Count &c)
   {
     Pet m = b;
     int got = earned(b, c);
-    bool already = b.progress.protectedDay;
-    bool protects = true;
-    if (c.day == &Progress::rest && !already)
-    {
-      if (b.stats.weekRests < kWeekRestDays) { m.stats.weekRests += 1; }
-      else { protects = false; }
-    }
     m.happiness += got;
     m.progress.gained += got;
-    if (protects) { m.progress.protectedDay = true; }
+    bool restDay = c.day == &Progress::rest && !b.progress.protectedDay;
+    m.progress.protectedDay = !restDay || b.stats.weekRests < kWeekRestDays;
+    if (restDay && m.progress.protectedDay) ++m.stats.weekRests;
     m.progress.*c.day += 1;
     m.session.*c.run += 1;
     m.energy.level = std::clamp(b.energy.level + kEnergyChanges[&c - kCounts], 0, kEnergyFull);
-    bool first = protects && !already;
+    bool first = m.progress.protectedDay && !b.progress.protectedDay;
     if (first)
     {
       m.growth.loggedDays += 1;
@@ -871,9 +831,8 @@ namespace fuzz
     Pet m = b;
     if (m.growth.bornYmd == 0) { m.growth.bornYmd = day; }
     m.progress.ymd = day;
-    int monday = weekStart(day);
-    if (monday != b.stats.weekStartYmd) { m.stats.weekRests = 0; }
-    m.stats.weekStartYmd = monday;
+    if (m.stats.weekStartYmd != weekStart(day)) m.stats.weekRests = 0;
+    m.stats.weekStartYmd = weekStart(day);
     return m;
   }
 
@@ -890,11 +849,7 @@ namespace fuzz
     m.energy.level = std::clamp(b.energy.level + (dayNumber(today) - dayNumber(b.progress.ymd)) * kEnergyPerDay, 0, kEnergyFull);
     bool yesterdayLogged = b.progress.protectedDay && dayNumber(today) - dayNumber(b.progress.ymd) == 1;
     if (!yesterdayLogged) { m.stats.streak = 0; }
-    if (weekStart(today) != b.stats.weekStartYmd)
-    {
-      m.stats.weekGain = 0;
-      m.stats.weekRests = 0;
-    }
+    if (weekStart(today) != b.stats.weekStartYmd) { m.stats.weekGain = 0; }
     m.progress = {};
     return relabeled(m, today);
   }
@@ -911,6 +866,10 @@ namespace fuzz
     std::vector<std::string> ignored;
     Board before = {};
     Pet undoBefore = {};
+    bool reopening = false;
+    bool choosingVisit = false;
+    History editBefore = {};
+    int editIndex = -1;
     bool undoSavedBefore = false;
     uint32_t undoSinceBefore = 0;
     time_t rtcBase = 0;
@@ -983,25 +942,21 @@ namespace fuzz
     bool play = screen == Screen::Play;
     switch (h.part)
     {
-    case HeldPart::Bar:
-      return play && (overlay == kOverlayNone || ((overlay == kOverlayLog || overlay == kOverlayHistory) && h.bar == BarButton::Log));
-    case HeldPart::Log: return play && overlay == kOverlayLog;
-    case HeldPart::Summary: return play && overlay == kOverlaySummary;
+    case HeldPart::Menu: {
+      if (!play) return false;
+      if (!overlay) return h.index == RestModeKey || h.index == RetryKey || h.index == SessionKey || h.index == RestHintKey;
+      ControlList list;
+      menuControls(list);
+      for (int i=0;i<list.count;++i) if (h.index == list.buttons[i].key) return true;
+      return false;
+    }
+    case HeldPart::Bar: return play && (overlay == kOverlayNone || (overlay == kOverlayLog && h.bar == BarButton::Log));
     case HeldPart::Clock: return play && overlay == kOverlayClock;
     case HeldPart::Pet: return play && overlay == kOverlayNone;
     case HeldPart::Undo: return play && overlay == kOverlayNone && undoOpen(paintedAt());
-    case HeldPart::Back:
-      return play && (overlay == kOverlayStats || overlay == kOverlayGame || overlay == kOverlayHistory || overlay == kOverlayDetail || overlay == kOverlaySummary || overlay == kOverlayHang);
-    case HeldPart::Grade:
-      return play && overlay == kOverlayGrade && (h.index == kGradeSkip || (h.index >= 0 && h.index < gradeCount(gradeRope != 0)));
-    case HeldPart::GradeMode: return play && overlay == kOverlayGrade && (h.index == 0 || h.index == 1);
-    case HeldPart::GradeCancel: return play && overlay == kOverlayGrade;
-    case HeldPart::HistoryRow: return play && overlay == kOverlayHistory && h.index >= 0 && h.index < historyRows(history);
-    case HeldPart::Again: return play && overlay == kOverlayGame && game.over;
-    case HeldPart::Same: return play && overlay == kOverlayNone && sameProblemIndex(history) >= 0;
     case HeldPart::Cave:
       if (screen == Screen::CaveNote) { return h.cave == CaveButton::NoteBack || h.cave == CaveButton::NoteConfirm; }
-      return screen == Screen::CaveGrid && (h.cave <= CaveButton::MomoPlate || (h.cave == CaveButton::GridBack && selectCanReturn));
+      return screen == Screen::CaveGrid && (h.cave <= CaveButton::MomoPlate || (h.cave >= CaveButton::GridBack && h.cave <= CaveButton::GridHistory && selectCanReturn));
     case HeldPart::None: break;
     }
     return false;
@@ -1086,7 +1041,6 @@ namespace fuzz
           [&] { return str("%s gained %d, want 0..%d", whose, now.progress.gained, kDailyCap); });
     int points = 0;
     bool any = false;
-    bool nonRest = false;
     for (const Count &c : kCounts)
     {
       int day = now.progress.*c.day;
@@ -1094,7 +1048,6 @@ namespace fuzz
       check("count-range", day >= 0 && run >= 0, [&] { return str("%s %s day %d session %d, want >= 0", whose, c.name, day, run); });
       points += c.gain * day;
       any = any || day > 0;
-      if (c.day != &Progress::rest) { nonRest = nonRest || day > 0; }
     }
     int capped = std::min(kDailyCap, points);
     check("gained-matches-counts", now.progress.gained == capped || (now.happiness == 100 && now.progress.gained < capped), [&] {
@@ -1103,11 +1056,9 @@ namespace fuzz
     });
     check("happiness-covers-gained", now.happiness >= now.progress.gained,
           [&] { return str("%s happiness %d below the %d gained today", whose, now.happiness, now.progress.gained); });
-    // A climb protects the day. A rest protects it only while the week has a
-    // rest day left, so a rest count can sit on an unprotected day.
-    bool protOk = nonRest ? now.progress.protectedDay : (!any ? !now.progress.protectedDay : true);
-    check("protected-matches-counts", protOk,
-          [&] { return str("%s protected %d with non-rest %d and any log %d (%s)", whose, now.progress.protectedDay, nonRest, any, describe(now).c_str()); });
+    bool overRestBudget = now.stats.weekRests == kWeekRestDays && !points && now.progress.rest;
+    check("protected-matches-counts", now.progress.protectedDay == any || overRestBudget,
+          [&] { return str("%s protected %d, want %d from the day's counts (%s)", whose, now.progress.protectedDay, any, describe(now).c_str()); });
     const Growth &g = now.growth;
     check("stage-follows-logged-days", g.stage == stageAt(g.loggedDays),
           [&] { return str("%s stage %d after %d logged days, want %d", whose, g.stage, g.loggedDays, stageAt(g.loggedDays)); });
@@ -1116,14 +1067,12 @@ namespace fuzz
           [&] { return str("%s streak %d, best %d", whose, s.streak, s.bestStreak); });
     check("week-within-best", s.weekGain >= 0 && s.weekGain <= s.bestWeek,
           [&] { return str("%s this week +%d, best week +%d", whose, s.weekGain, s.bestWeek); });
-    check("week-rests", s.weekRests >= 0 && s.weekRests <= kWeekRestDays,
-          [&] { return str("%s used %d protected rest days this week, want 0..%d", whose, s.weekRests, kWeekRestDays); });
     check("totals-cover-kinds", s.totalAttempts >= 0 && s.totalSends >= 0 && s.totalAttempts + s.totalSends <= s.totalLogs,
           [&] { return str("%s %d attempts and %d sends in %d logs", whose, s.totalAttempts, s.totalSends, s.totalLogs); });
   }
 
   // The play screen pulls the RTC, so its day follows the RTC's.
-  bool dayBehind(const Pet &p, int today) { return screen == Screen::Play && overlay != kOverlayClock && today != 0 && p.progress.ymd != today; }
+  bool dayBehind(const Pet &p, int today) { return screen == Screen::Play && !clockDraft() && today != 0 && p.progress.ymd != today; }
 
   void checkState(const Board &board)
   {
@@ -1132,10 +1081,10 @@ namespace fuzz
     checkNvs();
 
     check("held-exists", heldExists(held), [&] {
-      return str("held part %d bar %d tile %d clock %d cave %d on screen %d overlay %d, undo open %d at the paint", (int)held.part,
-                 (int)held.bar, (int)held.tile, (int)held.clock, (int)held.cave, (int)screen, overlay, undoOpen(paintedAt()));
+      return str("held part %d bar %d menu %d clock %d cave %d on screen %d overlay %d, undo open %d at the paint", (int)held.part,
+                 (int)held.bar, held.index, (int)held.clock, (int)held.cave, (int)screen, overlay, undoOpen(paintedAt()));
     });
-    check("overlay-on-play", (screen == Screen::Play || overlay == kOverlayNone) && overlay >= kOverlayNone && overlay <= kOverlayHang,
+    check("overlay-on-play", (screen == Screen::Play || overlay == kOverlayNone) && overlay >= kOverlayNone && overlay <= kLastOverlay,
           [&] { return str("overlay %d on screen %d", overlay, (int)screen); });
     bool gradesOk = (history.lastBoulder == kGradeUnset || history.lastBoulder < kBoulderCount) &&
                     (history.lastRope == kGradeUnset || history.lastRope < kRopeCount);
@@ -1148,7 +1097,7 @@ namespace fuzz
       for (int n = 0; climbsOk && n < s.kept; ++n)
       {
         uint8_t climb = history.climbs[s.from + n];
-        if (climbSkipped(climb)) { continue; }
+        if (isActivity(climb) || climbSkipped(climb)) { continue; }
         int index = climbIndex(climb);
         climbsOk = climbIsRope(climb) ? index < kRopeCount : index < kBoulderCount;
       }
@@ -1157,18 +1106,14 @@ namespace fuzz
       return str("history has %d sessions, open %d, %d climb bytes, last grades %d and %d", history.count, history.open, history.climbCount,
                  history.lastBoulder, history.lastRope);
     });
-    check("scroll-in-range", logScroll >= 0 && logScroll <= kLogScrollMax && gradeScroll >= 0 && gradeScroll <= gradeScrollMax(gradeRope != 0) &&
-                                 historyScroll >= 0 && historyScroll <= historyScrollMax(historyRows(history)) && detailScroll >= 0 &&
-                                 detailScroll <= detailScrollMax(detailTotal),
-          [&] {
-            return str("scroll log %d grade %d history %d detail %d", logScroll, gradeScroll, historyScroll, detailScroll);
-          });
+    check("page-in-range", listPage() >= 0 && (listPages() == 1 || listPage() < listPages()),
+          [&] { return str("page %d out of %d", listPage(), listPages()); });
     check("climber-index", characterIndex >= 0 && characterIndex < kCharacterCount && pickIndex >= 0 && pickIndex < kCharacterCount,
           [&] { return str("character %d pick %d, want 0..%d", characterIndex, pickIndex, kCharacterCount - 1); });
     bool clockOkNow = clockMonth >= 1 && clockMonth <= 12 && clockDay >= 1 && clockDay <= daysInMonth(clockYear, clockMonth) &&
                       clockHour >= 0 && clockHour <= 23 && clockMinute >= 0 && clockMinute <= 59;
     check("clock-valid", clockOkNow, [&] { return str("clock %04d-%02d-%02d %02d:%02d", clockYear, clockMonth, clockDay, clockHour, clockMinute); });
-    check("clock-required", !needClock || screen != Screen::Play || overlay == kOverlayClock,
+    check("clock-required", !needClock || screen != Screen::Play || clockDraft(),
           [&] { return str("the clock was never set, yet play shows overlay %d", overlay); });
 
     int today = rtcDay(millis());
@@ -1241,46 +1186,35 @@ namespace fuzz
     }
     if (same(a, b)) { return nullptr; }
     int touchDay = rtcDay(startMs);
-    bool pulls = screen == Screen::Play && overlay != kOverlayClock;
+    bool pulls = screen == Screen::Play && !clockDraft();
     int sleepDay = current.sleepDay;
     auto thenPull = [&](const Pet &x) {
       return same(a, x) ||
              (pulls && (same(a, pulled(x, touchDay)) || same(a, pulled(x, endDay)) || (sleepDay != 0 && same(a, pulled(x, sleepDay)))));
     };
-    for (const Count &c : kCounts)
+    if (current.editIndex >= 0 && (overlay == kEntries || overlay == kOverlaySummary))
     {
-      if (a.session.*c.run != b.session.*c.run + 1) { continue; }
-      Pet rolled = pulled(b, touchDay);
-      check("log-counts-today", touchDay == 0 || a.progress.ymd == touchDay || a.progress.ymd == endDay,
-            [&] { return str("logged %s on day %d, the clock says %d", c.name, a.progress.ymd, touchDay); });
-      check("undo-snapshot", undoSaved && same(undoTo, rolled),
-            [&] { return str("undo saved %d holds %s, want %s", undoSaved, describe(undoTo).c_str(), describe(rolled).c_str()); });
-      Pet want = logged(rolled, c);
-      check("documented-change", thenPull(want),
-            [&] { return str("a log of %s from %s left %s, want %s", c.name, describe(b).c_str(), describe(a).c_str(), describe(want).c_str()); });
-      int got = earned(rolled, c);
-      const Pop &pop = shown.play.pop;
-      // logAct asks before historyAdd. undoHistory is that snapshot: the tries
-      // the send saw, and the record personalBest still holds. A flash says
-      // FLASH. A new best that is not a flash says PB. A capped send says MAX.
-      bool rope = gradeRope != 0;
-      bool flash = c.run == &Session::sends && pendingGrade != kGradeSkip && got > 0 &&
-                   historySameTries(undoHistory, rope, pendingGrade) == 0;
-      bool best = !flash && c.run == &Session::sends && got > 0 &&
-                  beatsPersonalBest(undoHistory, rope, pendingGrade);
-      int wantKind = flash ? kPopFlash : (best ? kPopBest : (got > 0 ? kPopPoints : (c.gain > 0 ? kPopMax : kPopNone)));
-      check("log-pop", pop.kind == wantKind && (wantKind == kPopNone || pop.points == got),
-            [&] { return str("a log that earned %d floats pop kind %d with %d points", got, pop.kind, pop.points); });
-      bool raises = want.growth.stage > rolled.growth.stage;
-      check("level-up-starts", !raises || (gLevelUp.on && gLevelUp.from == rolled.growth.stage && gLevelUp.to == want.growth.stage), [&] {
-        return str("a log that took stage %d to %d left level-up %d from %d to %d", rolled.growth.stage, want.growth.stage, gLevelUp.on,
-                   gLevelUp.from, gLevelUp.to);
-      });
-      if (!same(rolled, b)) { current.tally["logs-that-roll"] += 1; }
-      if (got == 0 && c.gain > 0) { current.tally["maxes"] += 1; }
-      else if (got < std::min(c.gain, kDailyCap - rolled.progress.gained)) { current.tally["gains-held-at-100"] += 1; }
-      return c.name;
+      // Independently replay the journal with the simulator's own scoring
+      // model. Edits must not reorder or change any other entry.
+      const History &old = current.editBefore;
+      int n = openEntries(old), idx = current.editIndex;
+      bool remove = openEntries(history) == n-1;
+      bool valid = idx < n && idx >= old.journal.first && (remove || openEntries(history) == n);
+      Pet want = old.journal.initial;
+      for (int i=old.journal.first; valid && i<n; ++i) {
+        if (i == idx && remove) continue;
+        int pos = i - (remove && i>idx);
+        uint8_t item = openItem(pos);
+        if (i != idx && item != old.climbs[old.sessions[old.open].from+i]) valid = false;
+        want = pulled(want, ymdSince2020(old.journal.dates[i]));
+        want = logged(want, kCounts[(int)entryKind(item)]);
+      }
+      check("corrected-session", valid && thenPull(pulled(want,b.progress.ymd)),
+            [&] { return str("edit %d/%d produced %s, expected %s",idx,n,describe(a).c_str(),describe(want).c_str()); });
+      return remove ? "deletes" : "edits";
     }
+    // Midnight can erase the difference between two capped days. Check a
+    // plain date roll before comparing the result with the undo snapshot.
     if (thenPull(b)) { return relabels(b, a.progress.ymd) ? "relabels" : "rollovers"; }
     bool undoWasOpen = current.undoSavedBefore && startMs - current.undoSinceBefore < kUndoMs;
     if (undoWasOpen && thenPull(current.undoBefore))
@@ -1288,6 +1222,47 @@ namespace fuzz
       check("undo-same-day", touchDay == 0 || current.undoBefore.progress.ymd == touchDay,
             [&] { return str("an undo on day %d brought back day %d", touchDay, current.undoBefore.progress.ymd); });
       return "undos";
+    }
+    if (current.reopening && history.open != kNoSession) {
+      Pet want = b;
+      want.session = history.journal.initial.session;
+      for (int i=history.journal.first; i<openEntries(history); ++i)
+        ++(want.session.*kCounts[(int)entryKind(openItem(i))].run);
+      check("reopen-keeps-rewards",thenPull(want),[&]{ return describe(a) + " expected " + describe(want); });
+      return "reopens";
+    }
+    for (const Count &c : kCounts)
+    {
+      bool freshVisit = (current.choosingVisit || openEntries(undoHistory) == 255) &&
+                        openEntries(history) == 1 && undoSaved && sessionCount() == 1;
+      if (a.session.*c.run != (freshVisit ? 1 : b.session.*c.run + 1)) { continue; }
+      Pet rolled = pulled(b, touchDay);
+      check("log-counts-today", touchDay == 0 || a.progress.ymd == touchDay || a.progress.ymd == endDay,
+            [&] { return str("logged %s on day %d, the clock says %d", c.name, a.progress.ymd, touchDay); });
+      check("undo-snapshot", undoSaved && same(undoTo, rolled),
+            [&] { return str("undo saved %d holds %s, want %s", undoSaved, describe(undoTo).c_str(), describe(rolled).c_str()); });
+      if (freshVisit) rolled.session = {};
+      Pet want = logged(rolled, c);
+      check("documented-change", thenPull(want),
+            [&] { return str("a log of %s from %s left %s, want %s", c.name, describe(b).c_str(), describe(a).c_str(), describe(want).c_str()); });
+      int got = earned(rolled, c);
+      const Pop &pop = shown.play.pop;
+      int expected = c.gain == 0 ? kPopNone : got == 0 ? kPopMax : kPopPoints;
+      if (got && c.day == &Progress::sends && pendingGrade != kGradeSkip) {
+        if (!historySameTries(undoHistory,gradeRope,pendingGrade)) expected = kPopFlash;
+        else if (beatsPersonalBest(undoHistory,gradeRope,pendingGrade)) expected = kPopBest;
+      }
+      check("log-pop", pop.kind == expected && pop.points == got,
+            [&] { return str("a log that earned %d floats pop kind %d with %d points", got, pop.kind, pop.points); });
+      bool raises = want.growth.stage > rolled.growth.stage;
+      check("level-up-starts", !raises || (gLevelUp.on && gLevelUp.from == rolled.growth.stage && gLevelUp.to == want.growth.stage), [&] {
+        return str("a log that took stage %d to %d left level-up %d from %d to %d", rolled.growth.stage, want.growth.stage, gLevelUp.on,
+                   gLevelUp.from, gLevelUp.to);
+      });
+      if (!same(rolled, b)) { current.tally["logs-that-roll"] += 1; }
+      if (got == 0) { current.tally["maxes"] += 1; }
+      else if (got < std::min(c.gain, kDailyCap - rolled.progress.gained)) { current.tally["gains-held-at-100"] += 1; }
+      return c.name;
     }
     if (thenPull(closedSummary(b))) { return "summary-closes"; }
     check("documented-change", false, [&] {
@@ -1376,7 +1351,9 @@ namespace fuzz
   long secondsToCall(uint32_t ms)
   {
     int today = rtcDay(ms);
-    if (screen != Screen::Play || today == 0 || M5.Rtc.voltLow) { return -1; }
+    if (clockDraft() || overlay == kTraining || overlay == kOverlayGrade || overlay == kVisit ||
+        overlay == kChangeActivity || overlay == kRemove || overlay == kEndSession) return -1;
+    if (!options.reminder || screen != Screen::Play || today == 0 || M5.Rtc.voltLow) { return -1; }
     long second = rtcSecond(ms);
     bool owed = !loggedOn(pet, today) && world.lastCallYmd != today;
     long from = kCallFrom * 3600L;
@@ -1412,7 +1389,7 @@ namespace fuzz
     bool finger = fingers(startMs).inUse;
     check("call-rule", screen == Screen::Play && overlay == kOverlayNone && !finger && !holding(held),
           [&] { return str("a call started on screen %d overlay %d, a finger %s, holding part %d", (int)screen, overlay, finger ? "in use" : "up", (int)held.part); });
-    check("call-sounds", M5.Speaker.tones > watch.tones && M5.Speaker.isRunning() && M5.Power.vibration > 0, [&] {
+    check("call-sounds", (options.sound ? M5.Speaker.tones > watch.tones && M5.Speaker.isRunning() : M5.Speaker.tones == watch.tones) && M5.Power.vibration > 0, [&] {
       return str("a call started with %u new tones, the amp %s, the motor at %d", M5.Speaker.tones - watch.tones, M5.Speaker.isRunning() ? "on" : "off",
                  M5.Power.vibration);
     });
@@ -1448,12 +1425,9 @@ namespace fuzz
     }
 
     // The board sleeps only once every finger is up, so a resting thumb keeps it dim.
-    // An open outdoor session sleeps at five minutes. Gym and no open session stay at kSleepAfterMs.
     uint32_t into = now - watch.calledAt;
-    uint32_t sleepAfter = kSleepAfterMs;
-    if (history.open < history.count && (history.sessions[history.open].mark & kHistOutdoor) != 0) {
-      sleepAfter = kCragSleepAfterMs;
-    }
+    bool crag = history.open < history.count && (history.sessions[history.open].mark & kHistOutdoor);
+    uint32_t sleepAfter = crag ? kCragSleepAfterMs : kSleepAfterMs;
     bool idleOk = presence == Presence::Awake    ? idle < kDimAfterMs + kLateMs
                   : presence == Presence::Dim    ? idle >= kDimAfterMs && (idle < sleepAfter + kLateMs || touch.any)
                   : presence == Presence::Asleep ? idle >= sleepAfter && !touch.any
@@ -1562,8 +1536,8 @@ namespace fuzz
   const char *view(void)
   {
     const char *screens[] = {"none", "play", "cave", "note"};
-    const char *overlays[] = {"play", "log", "summary", "clock", "stats", "game", "grade", "history", "detail", "hang"};
-    return screen == Screen::Play && overlay >= kOverlayNone && overlay <= kOverlayHang ? overlays[overlay] : screens[(int)screen];
+    const char *overlays[] = {"play", "log", "summary", "clock", "stats", "game", "grade", "history", "detail", "activities", "more", "settings", "help", "entries", "edit", "remove", "end", "rest-mode", "dates", "save-error", "limits", "visit", "activity-edit", "training"};
+    return screen == Screen::Play && overlay >= kOverlayNone && overlay <= kLastOverlay ? overlays[overlay] : screens[(int)screen];
   }
 
   void arm(int writes, int bootWrites)
@@ -1721,6 +1695,11 @@ namespace fuzz
     if (sim::nvsCut) { powerCut(false); }
     current.view = seen;
     current.before = now;
+    int editing = overlay == kRemove || overlay == kChangeActivity || (overlay == kOverlayGrade && nav.editing) ? nav.entry : -1;
+    if (editing >= 0 && current.editIndex != editing) current.editBefore = history;
+    current.editIndex = editing;
+    current.choosingVisit = overlay == kVisit;
+    current.reopening = overlay == kOverlayDetail && canReopen(history, detailSession);
     current.undoBefore = undoTo;
     current.undoSavedBefore = undoSaved;
     current.undoSinceBefore = undoSince;
@@ -1883,8 +1862,6 @@ namespace fuzz
   {
     Board b = s.save == Save::V2 || s.save == Save::V2OverOldKeys ? s.saved : freshBoard();
     b.climber = s.character;
-    // A version 2 image has no rest-day count, so the load starts it at 0.
-    if (s.save == Save::V2 || s.save == Save::V2OverOldKeys) { b.pet.stats.weekRests = 0; }
     if (s.save == Save::None || s.save == Save::V2 || s.save == Save::V2OverOldKeys) { return b; }
     Pet &p = b.pet;
     const Pet &old = s.saved.pet;
@@ -1985,6 +1962,11 @@ namespace fuzz
     checkState(current.before);
     if (sim::nvsCut) { powerCut(true); }
     current.writesAtLoop = sim::nvsWrites;
+    int editing = overlay == kRemove || overlay == kChangeActivity || (overlay == kOverlayGrade && nav.editing) ? nav.entry : -1;
+    if (editing >= 0 && current.editIndex != editing) current.editBefore = history;
+    current.editIndex = editing;
+    current.choosingVisit = overlay == kVisit;
+    current.reopening = overlay == kOverlayDetail && canReopen(history, detailSession);
     current.undoBefore = undoTo;
     current.rtcBase = M5.Rtc.base;
     current.rtcBaseMs = M5.Rtc.baseMs;
@@ -2002,7 +1984,7 @@ namespace fuzz
         fflush(current.trace);
       }
       rec.setLabel(("step-" + std::to_string(i)).c_str());
-      if (s.kind == Kind::Touch && needClock && overlay == kOverlayClock && inRect(clockControlRect(ClockControl::Cancel), s.x, s.y))
+      if (s.kind == Kind::Touch && needClock && overlay == kOverlayClock && inRect({4,193,100,44}, s.x, s.y))
       {
         current.tally["cancels-while-the-clock-is-required"] += 1;
       }

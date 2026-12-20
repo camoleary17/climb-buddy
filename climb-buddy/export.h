@@ -73,6 +73,7 @@ inline void exportHistory(const History &h, void (*write)(const char *bytes, siz
     exportDate(s.start, date, sizeof(date));
     for (int nth = 0; nth < s.kept; nth++) {
       uint8_t climb = h.climbs[s.from + nth];
+      if (isActivity(climb)) continue;
       char grade[8];
       exportClimbGrade(climb, grade, sizeof(grade));
       int wrote = snprintf(line, sizeof(line), "climb,%s,%d,%s,%s\n", date, climbIsSend(climb) ? 1 : 0,

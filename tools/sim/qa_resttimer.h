@@ -11,7 +11,7 @@ inline void addRestTimerCases(std::vector<Scenario> &cases) {
   // 7 pm the next day while the three minutes are still running.
   const Action bubble = expectColorIn(0, 20, 320, 180, 232, 56, 64);
   const std::vector<Action> endSession = {
-    tap("log"), wait(200), tap("log.end"), wait(200), tap("summary.end"), wait(200), tap("summary.end"), wait(300),
+    tap("log"), wait(200), tap("log.end"), wait(200), tap("summary.close"), wait(300),
   };
 
   cases.push_back({"an-attempt-buzzes-once-three-minutes-later", kip, {

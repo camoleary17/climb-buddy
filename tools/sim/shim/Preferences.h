@@ -12,6 +12,7 @@ namespace sim
   using Namespace = std::map<std::string, std::vector<uint8_t>>;
   std::map<std::string, Namespace> &nvs(void);
   extern uint64_t nvsWrites;
+  inline bool failNextWrite = false;
   extern uint32_t clockMs;
   // An ESP32 NVS set and commit that changes a value programs flash, a few ms.
   constexpr uint32_t kNvsWriteMs = 3;
@@ -74,6 +75,7 @@ private:
   size_t put(const char *key, const void *value, size_t len)
   {
     if (!_ns || _readOnly) { return 0; }
+    if (sim::failNextWrite) { sim::failNextWrite = false; return 0; }
     auto bytes = static_cast<const uint8_t *>(value);
     std::vector<uint8_t> next(bytes, bytes + len);
     auto slot = _ns->find(key);
