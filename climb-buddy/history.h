@@ -2,15 +2,14 @@
 
 // The last 30 sessions, appended to the pet save. One blob, so a power cut
 // keeps the pet and the history together. A version 2 pet loads with an empty
-// history. History version 1 stored each session in 8 bytes. Version 2 stores
-// 10, with a mark after the hardest rope grade. Version 1 unpacks with mark 0,
-// which is not a midnight minute. Any other history version drops the history
-// and leaves the pet alone.
+// history.
 
 #include <string.h>
 
 #include "grades.h"
 #include "calendar.h"
+#include "pet.h"
+#include "training.h"
 
 const int kHistBytes = 640;
 const int kHistSessions = 30;
@@ -18,6 +17,7 @@ const uint8_t kHistVersion1 = 1;
 const uint8_t kHistVersion = 2;
 const uint8_t kGradeUnset = 0xFF;
 const uint8_t kNoSession = 0xFF;
+
 // Bit 15 is an outdoor session. Bit 14 means bits 0-10 are the minute of the
 // day, 0 through 1439. Bits 11-13 stay 0. Minute 0 counts only when bit 14 is set.
 const uint16_t kHistOutdoor = 1u << 15;
@@ -36,7 +36,67 @@ struct HistSession {
   uint16_t from;
 };
 
+// The open log is replayable from its starting pet. Older firmware did
+// not record dates per entry, so its existing rows remain read-only.
+struct Journal {
+  Pet initial;
+  uint16_t dates[255];
+  uint8_t first;
+  uint8_t rope, boulderGrade, ropeGrade;
+  // Uses a formerly zero padding byte in version 4. Only the newest
+  // session can be reopened, until another entry needs the journal.
+  uint8_t reopenable;
+};
+static_assert(sizeof(Journal) == 632, "journal storage changed");
+
+// Newest first. Entry numbers only refer to the current replay journal.
+// Closed workouts keep their own dates and scores after session eviction.
+struct WorkoutLog {
+  static constexpr int capacity = 30;
+  static constexpr uint8_t archived = 255;
+  uint32_t count;
+  WorkoutRecord rows[capacity];
+
+  void add(WorkoutRecord record) {
+    if (count < capacity) ++count;
+    memmove(rows+1,rows,(count-1)*sizeof(*rows));
+    rows[0] = record;
+  }
+  void archive() {
+    for (unsigned i=0; i<count; ++i) rows[i].entry = archived;
+  }
+  void edit(int entry, int replacement) {
+    unsigned kept = 0;
+    for (unsigned i=0; i<count; ++i) {
+      WorkoutRecord row = rows[i];
+      if (row.entry == entry && replacement != 41) continue;
+      if (replacement < 0 && row.entry != archived && row.entry > entry) --row.entry;
+      rows[kept++] = row;
+    }
+    if (kept < count) rows[kept] = {};
+    count = kept;
+  }
+  bool valid() const {
+    if (count > capacity) return false;
+    for (unsigned i=0; i<count; ++i) {
+      const WorkoutRecord &r = rows[i];
+      if (r.protocol > Protocol::Arc || r.minute >= 1440 || !r.sets || r.sets>10 ||
+          !r.reps || r.reps>60) return false;
+      Workout plan;
+      plan.usePlan(r);
+      if (!plan.valid() || (!plan.circuit() && plan.totalSeconds()!=int(r.seconds))) return false;
+    }
+    return true;
+  }
+};
+static_assert(sizeof(WorkoutLog)==484, "Workout log layout changed");
+
 struct History {
+  WorkoutLog workouts;
+  Journal journal;
+  // Display dates may differ from the days used to replay rewards after
+  // correcting the clock with KEEP DATES. Only the current journal needs them.
+  uint16_t activityDates[255];
   uint8_t rope;
   uint8_t lastBoulder;
   uint8_t lastRope;
@@ -156,7 +216,10 @@ inline bool historySame(const History &a, const History &b) {
   uint8_t right[kHistBytes];
   historyPack(a, left);
   historyPack(b, right);
-  return memcmp(left, right, kHistBytes) == 0;
+  return memcmp(left, right, kHistBytes) == 0 &&
+         memcmp(&a.workouts, &b.workouts, sizeof(WorkoutLog)) == 0 &&
+         memcmp(&a.journal, &b.journal, sizeof(Journal)) == 0 &&
+         memcmp(a.activityDates, b.activityDates, sizeof(a.activityDates)) == 0;
 }
 
 inline void historyDropClimbs(History &h, int index, int n) {
@@ -204,152 +267,153 @@ inline uint8_t *historyClimb(History &h, int session, int nth) {
   return h.climbs + h.sessions[session].from + nth;
 }
 
-inline void historyRetough(History &h, int index) {
-  HistSession &s = h.sessions[index];
-  s.hardBoulder = kGradeUnset;
-  s.hardRope = kGradeUnset;
-  for (int i = 0; i < s.kept; i++) {
-    uint8_t climb = h.climbs[s.from + i];
-    if (!climbIsSend(climb) || climbSkipped(climb)) {
-      continue;
-    }
-    uint8_t &hard = climbIsRope(climb) ? s.hardRope : s.hardBoulder;
-    int grade = climbIndex(climb);
-    if (hard == kGradeUnset || grade > hard) {
-      hard = (uint8_t)grade;
-    }
-  }
+// Grades 40..43 are outside both scales. They encode the four activities.
+inline bool isActivity(uint8_t item) { return item >= 40 && item <= 43; }
+inline LogKind entryKind(uint8_t item) {
+  if (isActivity(item)) return (LogKind)((int)LogKind::WarmUp + item - 40);
+  return climbIsSend(item) ? LogKind::Send : LogKind::Attempt;
 }
 
-inline void historyNoteDay(History &h, int today) {
-  if (h.open == kNoSession || today == 0) {
-    return;
-  }
-  HistSession &s = h.sessions[h.open];
-  int start = ymdSince2020(s.start);
-  if (today > start) {
-    int span = daysBetween(start, today);
-    if (span > s.extra) {
-      s.extra = (uint8_t)(span > 255 ? 255 : span);
-    }
-  }
-}
-
-// The sketch copies the RTC into these. A new session keeps that minute.
-extern int clockHour;
-extern int clockMinute;
-
-inline void historyAdd(History &h, bool send, bool rope, int index, int today) {
-  h.rope = rope ? 1 : 0;
-  if (index != kGradeSkip) {
-    (rope ? h.lastRope : h.lastBoulder) = (uint8_t)index;
-  }
-  if (h.open == kNoSession) {
-    if (h.count >= kHistSessions) {
-      historyDropOldest(h);
-    }
-    historyMakeRoom(h, 11);
-    if (h.count >= kHistSessions || historyUsed(h) + 10 > kHistBytes) {
-      return;
-    }
-    h.open = h.count;
-    HistSession &born = h.sessions[h.count++];
-    born = {};
-    born.start = today == 0 ? 0 : (uint16_t)daysSince2020(today);
-    born.hardBoulder = kGradeUnset;
-    born.hardRope = kGradeUnset;
-    born.from = (uint16_t)h.climbCount;
-    // born.mark is 0 here. Bit 14 makes bits 0-10 the minute it began.
-    // Minute 0 is midnight only once that bit is set. Outdoor stays clear.
-    int minute = clockHour * 60 + clockMinute;
-    if (minute < 0) {
-      minute = 0;
-    }
-    if (minute > 1439) {
-      minute = 1439;
-    }
-    born.mark = (uint16_t)(kHistMinuteValid + minute);
-  }
-  historyNoteDay(h, today);
-  HistSession &s = h.sessions[h.open];
-  if (send) {
-    if (s.sends < 255) {
-      s.sends++;
-    }
-  } else if (s.attempts < 255) {
-    s.attempts++;
-  }
-  if (send && index != kGradeSkip) {
-    uint8_t &hard = rope ? s.hardRope : s.hardBoulder;
-    if (hard == kGradeUnset || index > hard) {
-      hard = (uint8_t)index;
-    }
-  }
-  historyMakeRoom(h, 1);
-  if (s.kept < 255 && historyUsed(h) + 1 <= kHistBytes) {
-    h.climbs[h.climbCount++] = packClimb(send, rope, index);
-    s.kept++;
-  }
-}
-
-inline void historyDropLast(History &h, int index) {
-  HistSession &s = h.sessions[index];
-  if (s.kept == 0) {
-    return;
-  }
-  int last = s.from + s.kept - 1;
-  memmove(h.climbs + last, h.climbs + last + 1, h.climbCount - last - 1);
-  s.kept--;
-  h.climbCount--;
-  for (int i = index + 1; i < h.count; i++) {
-    h.sessions[i].from--;
-  }
-}
-
-inline void historyUndo(History &h) {
-  if (h.open == kNoSession) {
-    return;
-  }
-  HistSession &s = h.sessions[h.open];
-  if (s.kept > 0) {
-    uint8_t climb = h.climbs[s.from + s.kept - 1];
-    historyDropLast(h, h.open);
-    if (climbIsSend(climb)) {
-      if (s.sends > 0) {
-        s.sends--;
-      }
-    } else if (s.attempts > 0) {
-      s.attempts--;
-    }
-    historyRetough(h, h.open);
-  }
-  if (s.attempts == 0 && s.sends == 0) {
-    h.count--;
-    h.open = kNoSession;
-    h.climbCount = s.from;
-  }
+inline int openEntries(const History &h) {
+  return h.open == kNoSession ? 0 : h.sessions[h.open].kept;
 }
 
 inline void historyClose(History &h) {
-  if (h.open == kNoSession) {
-    return;
-  }
-  HistSession &s = h.sessions[h.open];
-  if (s.attempts == 0 && s.sends == 0) {
-    historyUndo(h);
-    return;
-  }
+  h.journal.reopenable = openEntries(h) > h.journal.first;
   h.open = kNoSession;
 }
 
-// Flips outdoor on the open session. Minute bits stay. A closed session, and
-// no session, stay as they are.
-inline bool historyFlipOutdoor(History &h) {
-  if (h.open >= h.count) {
-    return false;
+inline bool canReopen(const History &h, int index) {
+  return h.open == kNoSession && index >= 0 && index == h.count - 1 &&
+         h.journal.reopenable == 1 && h.sessions[index].kept > h.journal.first;
+}
+
+// Only restore session counters. The saved pet already received the rewards.
+inline bool reopenLatest(History &h, Pet &p, int index) {
+  if (!canReopen(h, index)) return false;
+  const HistSession &s = h.sessions[index];
+  p.session = h.journal.initial.session;
+  for (int i = h.journal.first; i < s.kept; ++i) {
+    switch (entryKind(h.climbs[s.from+i])) {
+      case LogKind::Attempt: ++p.session.attempts; break;
+      case LogKind::Send: ++p.session.sends; break;
+      case LogKind::WarmUp: ++p.session.warm; break;
+      case LogKind::Training: ++p.session.train; break;
+      case LogKind::Endurance: ++p.session.endure; break;
+      case LogKind::Rest: ++p.session.rest; break;
+    }
+  }
+  h.open = index;
+  h.journal.reopenable = 0;
+  return true;
+}
+
+inline void countEntry(History &h, HistSession &s, uint8_t item) {
+  if (isActivity(item)) return;
+  bool rope = climbIsRope(item);
+  h.rope = rope;
+  if (climbIsSend(item)) ++s.sends;
+  else ++s.attempts;
+  if (climbSkipped(item)) return;
+  uint8_t grade = climbIndex(item);
+  (rope ? h.lastRope : h.lastBoulder) = grade;
+  uint8_t &hard = rope ? s.hardRope : s.hardBoulder;
+  if (climbIsSend(item) && (hard == kGradeUnset || grade > hard)) hard = grade;
+}
+
+inline void updateActivityRange(History &h) {
+  int n = openEntries(h);
+  if (!n) return;
+  for (unsigned i=0; i<h.workouts.count; ++i) {
+    WorkoutRecord &r = h.workouts.rows[i];
+    if (r.entry < n) r.day = h.activityDates[r.entry];
   }
   HistSession &s = h.sessions[h.open];
-  s.mark = (uint16_t)(historyKeptMark(s.mark) ^ kHistOutdoor);
+  // Migrated entries have no individual dates. Preserve their original range.
+  int first = h.journal.first;
+  int lo = first ? s.start : h.activityDates[0];
+  int hi = first ? s.start + s.extra : lo;
+  for (int i = first; i < n; ++i) {
+    lo = std::min(lo, (int)h.activityDates[i]);
+    hi = std::max(hi, (int)h.activityDates[i]);
+  }
+  s.start = lo;
+  s.extra = std::min(255, hi - lo);
+}
+
+extern int clockHour, clockMinute;
+inline void historyAdd(History &h, const Pet &before, uint8_t item) {
+  if (h.open == kNoSession) {
+    h.workouts.archive();
+    h.journal = {};
+    memset(h.activityDates, 0, sizeof(h.activityDates));
+    if (h.count == kHistSessions) historyDropOldest(h);
+    historyMakeRoom(h, 11);
+    h.open = h.count++;
+    HistSession &born = h.sessions[h.open];
+    born = {};
+    born.mark = kHistMinuteValid | (clockHour*60 + clockMinute);
+    born.start = daysSince2020(before.progress.ymd);
+    born.hardBoulder = born.hardRope = kGradeUnset;
+    born.from = h.climbCount;
+  }
+  // Eviction shifts the open session. Take its reference only after reserving.
+  historyMakeRoom(h, 1);
+  HistSession &s = h.sessions[h.open];
+  Journal &j = h.journal;
+  if (s.kept == j.first) {
+    j.initial = before;
+    j.rope = h.rope;
+    j.boulderGrade = h.lastBoulder;
+    j.ropeGrade = h.lastRope;
+  }
+  h.activityDates[s.kept] = daysSince2020(before.progress.ymd);
+  j.dates[s.kept] = h.activityDates[s.kept];
+  ++s.kept;
+  updateActivityRange(h);
+  h.climbs[h.climbCount++] = item;
+  countEntry(h, s, item);
+}
+
+// Reapply in chronological order so capped rewards, energy, streaks and
+// overnight changes are identical to logging the corrected entries originally.
+inline bool reviseEntry(History &h, Pet &p, int index, int replacement) {
+  Journal &j = h.journal;
+  if (index < j.first || index >= openEntries(h)) return false;
+  h.workouts.edit(index,replacement);
+  HistSession &s = h.sessions[h.open];
+  auto entries = h.climbs + s.from;
+  if (replacement < 0) {
+    int move = s.kept - index - 1;
+    memmove(entries + index, entries + index + 1, move);
+    memmove(j.dates + index, j.dates + index + 1, move * sizeof(uint16_t));
+    memmove(h.activityDates + index, h.activityDates + index + 1, move * sizeof(uint16_t));
+    h.activityDates[s.kept-1] = 0;
+    --h.climbCount;
+    j.dates[--s.kept] = 0;
+  } else {
+    entries[index] = replacement;
+  }
+  int today = p.progress.ymd;
+  p = j.initial;
+  s.sends = s.attempts = 0;
+  s.hardBoulder = s.hardRope = kGradeUnset;
+  for (int i = 0; i < j.first; ++i) countEntry(h, s, entries[i]);
+  h.rope = j.rope;
+  h.lastBoulder = j.boulderGrade;
+  h.lastRope = j.ropeGrade;
+  for (int i = j.first; i < s.kept; ++i) {
+    int day = ymdSince2020(j.dates[i]);
+    rollToToday(p, day);
+    applyLog(p, entryKind(entries[i]), day);
+    countEntry(h, s, entries[i]);
+  }
+  rollToToday(p, today);
+  if (!s.kept) {
+    --h.count;
+    h.open = kNoSession;
+    h.journal = {};
+  } else updateActivityRange(h);
   return true;
 }
 
@@ -373,11 +437,16 @@ inline int historySessionAt(const History &h, int row) {
   return newest - row;
 }
 
-// Attempts at this grade since its newest send, or since any other grade.
-// Retained climbs only, newest first: row 0, then the rest, and within a
-// session from the last kept byte backward. A skip does not count and does
-// not stop the walk. A send of this grade, or any other grade, stops it.
-// Dropped sessions are already gone.
+inline bool historyFlipOutdoor(History &h) {
+  if (h.open >= h.count) {
+    return false;
+  }
+  HistSession &s = h.sessions[h.open];
+  s.mark = (uint16_t)(historyKeptMark(s.mark) ^ kHistOutdoor);
+  return true;
+}
+
+// Row 0 is the open session when there is one, then closed sessions newest first.
 inline int historySameTries(const History &h, bool rope, int index) {
   if (index == kGradeSkip) {
     return 0;
@@ -391,7 +460,7 @@ inline int historySameTries(const History &h, bool rope, int index) {
     const HistSession &s = h.sessions[session];
     for (int i = (int)s.kept - 1; i >= 0; i--) {
       uint8_t climb = h.climbs[s.from + i];
-      if (climbSkipped(climb)) {
+      if (isActivity(climb) || climbSkipped(climb)) {
         continue;
       }
       if (climbIsRope(climb) != rope || climbIndex(climb) != index || climbIsSend(climb)) {

@@ -98,7 +98,7 @@ Rect statsPyramidRect() {
 // count and the best of it, or climbs and sends.
 Rect statsCellRect(int row, int col) {
   Rect r = statsRowRect(row);
-  if (row == 0) {
+  if (row == 0 || row == kStatsRecordRows-1) {
     return col == 0 ? r : kNoRect;
   }
   if (col == 0) {

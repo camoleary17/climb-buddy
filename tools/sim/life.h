@@ -25,22 +25,20 @@ void restartLater(std::vector<Action> &steps, int year, int month, int day, int 
 
 void logTile(std::vector<Action> &steps, const char *text, int after = 1500)
 {
-  add(steps, {tap("log"), wait(500), tapLabel(text), wait(after)});
+  add(steps, {tap("log"), wait(500)});
+  std::string name = text;
+  if (name == "WARM-UP" || name == "TRAINING" || name == "ENDURANCE" || name == "REST")
+    add(steps, {tapLabel("ACTIVITIES"), wait(250)});
+  if (name == "CLOCK" || name == "CATCH") add(steps, {tapLabel("MORE"), wait(250)});
+  if (name == "CATCH") add(steps, {tapLabel("REST MODE"), wait(250), tapLabel("START REST"), wait(250)});
+  if (name == "TRAINING") add(steps, {tapLabel(text), wait(250), tapLabel("QUICK LOG"), wait(after)});
+  else add(steps, {tapLabel(text), wait(after)});
+  if (name == "CATCH") add(steps, {tapLabel("START"), wait(300)});
 }
 
-// Training opens the hangboard. BACK leaves it so the next tile still runs.
-void logTraining(std::vector<Action> &steps, int after = 1500)
-{
-  logTile(steps, "TRAINING", after);
-  add(steps, {tapLabel("BACK"), wait(300)});
-}
-
-// Closes whatever the last tile opened. END SESSION then CONFIRM ends the
-// session. BACK leaves the other sheets. CLOSE leaves the log. A label the
-// sheet does not show is skipped.
 void closeSheet(std::vector<Action> &steps)
 {
-  add(steps, {tapLabel("END SESSION"), wait(300), tapLabel("CONFIRM"), wait(300), tapLabel("BACK"), wait(300), tapLabel("CLOSE"), wait(1000)});
+  add(steps, {tapLabel("HOME"), wait(1000)});
 }
 
 void switchClimber(std::vector<Action> &steps, const char *name)
@@ -59,7 +57,7 @@ std::vector<Scenario> lifeScenarios(void)
     logTile(s, "WARM-UP", 2000);
     add(s, {tap("attempt"), wait(3000), tap("attempt"), wait(2500), tap("send"), wait(3000),
             tap("attempt"), wait(2500), tap("send"), wait(3000)});
-    logTraining(s, 2000);
+    logTile(s, "TRAINING", 2000);
     logTile(s, "SESSION", 3000);
     closeSheet(s);
     later(s, 2026, 12, 5, 19, 30, "evening");
@@ -92,40 +90,48 @@ std::vector<Scenario> lifeScenarios(void)
     add(s, {label("day-1"), wait(2000)});
     logTile(s, "WARM-UP");
     later(s, 2026, 12, 8, 18, 0, "day-2");
-    add(s, {tap("attempt"), wait(1200), tap("send"), wait(1200)});
-    logTraining(s);
+    add(s, {tap("attempt"), wait(1200), tapLabel("NEW SESSION"), wait(300), tap("send"), wait(1200)});
+    logTile(s, "TRAINING");
     later(s, 2026, 12, 9, 18, 0, "day-3");
     logTile(s, "ENDURANCE");
+    add(s, {tapLabel("NEW SESSION"), wait(300)});
     add(s, {tilt(0, 0, -1000), wait(1000), tilt(0, 0, 1000), wait(800)});
     later(s, 2026, 12, 11, 18, 0, "day-5");
     logTile(s, "SESSION", 2000);
     closeSheet(s);
     later(s, 2026, 12, 12, 11, 0, "day-6");
-    add(s, {tap("attempt"), wait(1200), tap("send"), wait(1200)});
+    add(s, {tap("attempt"), wait(1200), tapLabel("NEW SESSION"), wait(300), tap("send"), wait(1200)});
     logTile(s, "WARM-UP");
     later(s, 2026, 12, 13, 11, 0, "day-7");
     logTile(s, "REST");
+    add(s, {tapLabel("NEW SESSION"), wait(300)});
     restartLater(s, 2026, 12, 14, 18, 0, "day-8");
-    logTraining(s);
+    logTile(s, "TRAINING");
+    add(s, {tapLabel("NEW SESSION"), wait(300)});
     later(s, 2026, 12, 15, 18, 0, "day-9");
-    logTile(s, "STATS", 1500);
+    logTile(s, "PROGRESS", 1500);
     closeSheet(s);
     logTile(s, "ENDURANCE");
+    add(s, {tapLabel("NEW SESSION"), wait(300)});
     later(s, 2026, 12, 16, 18, 0, "day-10");
     switchClimber(s, "DUSTY");
-    logTraining(s);
+    logTile(s, "TRAINING");
+    add(s, {tapLabel("NEW SESSION"), wait(300)});
     later(s, 2026, 12, 18, 18, 0, "day-12");
-    logTile(s, "PLAY", 1200);
+    logTile(s, "CATCH", 1200);
     add(s, {tilt(-700, 0, 700), wait(800), tilt(700, 0, 700), wait(800), tilt(0, 0, 1000), wait(800)});
-    closeSheet(s);
+    add(s, {tapLabel("GAMES"), wait(250), tapLabel("END REST"), wait(1000)});
     logTile(s, "ENDURANCE");
+    add(s, {tapLabel("NEW SESSION"), wait(300)});
     later(s, 2026, 12, 19, 11, 0, "day-13");
     switchClimber(s, "KIP");
     logTile(s, "WARM-UP");
+    add(s, {tapLabel("NEW SESSION"), wait(300)});
     later(s, 2026, 12, 20, 11, 0, "day-14");
     logTile(s, "CLOCK", 1200);
-    add(s, {tapLabel("CANCEL"), wait(900)});
+    add(s, {tapLabel("CANCEL"), wait(300), tapLabel("HOME"), wait(600)});
     logTile(s, "REST", 2500);
+    add(s, {tapLabel("NEW SESSION"), wait(300)});
     all.push_back({"two-weeks", {1, 50, true, 0, 0, {2026, 12, 7, 18, 0}}, s});
   }
   return all;

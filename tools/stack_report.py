@@ -85,20 +85,23 @@ def read_graph(out):
         for line in ci.read_text().splitlines():
             if m := NODE.match(line):
                 title, label = m.groups()
-                lines = label.split("\\n")
+                # Windows paths can contain "\n" in names like navigation.h.
+                # Split at the frame size, leaving the source path intact.
+                signature, _, rest = label.partition("\\n")
+                location, *frame_info = re.split(r"\\n(?=\d+ bytes \()", rest, maxsplit=1)
                 # GCC prints ")" as the name of any function with a format attribute.
-                name = title.rsplit(":", 1)[-1] if lines[0] == ")" else lines[0]
+                name = title.rsplit(":", 1)[-1] if signature == ")" else signature
                 names.setdefault(title, name)
-                if len(lines) < 3 or not (frame := FRAME.match(lines[2])):
+                if not frame_info or not (frame := FRAME.match(frame_info[0].partition("\\n")[0])):
                     continue
-                key = f"{lines[1]}:{lines[0]}"
+                key = f"{location}:{signature}"
                 if key not in su or su[key] != (int(frame[1]), frame[2]):
                     problems.append(f"{ci.name}: .ci frame disagrees with .su for {key}")
                 size, qualifier = su.get(key, (int(frame[1]), frame[2]))
                 if title in funcs:  # weak and strong definitions of one symbol
                     funcs[title].frame = max(funcs[title].frame, size)
                 else:
-                    funcs[title] = Func(name, lines[1], size, qualifier)
+                    funcs[title] = Func(name, location, size, qualifier)
             elif m := EDGE.match(line):
                 source, target, site = m.groups()  # calls into GCC's split parts and clones have no site
                 funcs[source].calls.append((target, site or funcs[source].loc))

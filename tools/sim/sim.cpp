@@ -178,7 +178,7 @@ namespace sim
     {"log", 160, 220, {110, 204, 100, 32}},
     {"send", 266, 220, {216, 204, 100, 32}},
     {"scene-left", 60, 110, kUntimed},
-    {"scene-right", 260, 110, kUntimed},
+    {"scene-right", 292, 143, kUntimed},
     {"log.warmup", 100, 59, {16, 51, 288, 17}},
     {"log.training", 100, 76, {16, 68, 288, 17}},
     {"log.endurance", 100, 93, {16, 85, 288, 17}},
@@ -200,7 +200,6 @@ namespace sim
     {"clock.ampm+", 270, 130, {254, 110, 40, 40}},
     {"clock.save", 229, 170, {164, 150, 130, 40}},
     {"clock.cancel", 91, 170, {26, 150, 130, 40}},
-    {"same", kSameRect.x + kSameRect.w / 2, kSameRect.y + kSameRect.h / 2, {kSameRect.x, kSameRect.y, kSameRect.w, kSameRect.h}},
   };
 #elif CLIMB_BUDDY_UI == CLIMB_BUDDY_UI_LOG_TILES
   // Each tool tile is as wide as its label, so these targets come from the
@@ -220,45 +219,60 @@ namespace sim
     {"log.pan-back-to", 80, 180, kUntimed},
     {"log.short-from", 80, 150, kUntimed},
     {"log.short-to", 80, 156, kUntimed},
-    {"log.history", 160, 168, kUntimed},
+    {"log.history", 160, 215, kUntimed},
     {"scene-left", 20, 60, kUntimed},
-    {"scene-right", 260, 110, kUntimed},
-    centerOf("log.warmup", logTileRect(LogTile::WarmUp)),
-    centerOf("log.training", logTileRect(LogTile::Training)),
-    centerOf("log.endurance", logTileRect(LogTile::Endurance)),
-    centerOf("log.rest", logTileRect(LogTile::Rest)),
-    centerOf("log.end", logTileRect(LogTile::Session)),
-    centerOf("log.change", logTileRect(LogTile::Climber)),
-    centerOf("log.clock", logTileRect(LogTile::Clock)),
-    centerOf("log.stats", logTileRect(LogTile::Stats)),
-    centerOf("log.play", logTileRect(LogTile::Play)),
-    centerOf("sheet.back", backChipRect()),
-    centerOf("sheet.again", againChipRect()),
-    {"log.done", 160, 220, {110, 204, 100, 32}},
-    centerOf("summary.end", summaryEndHit()),
+    {"scene-right", 292, 184, kUntimed}, // bare scenery below the post-attempt REST shortcut
+    centerOf("menu.activities", tileBox(0)),
+    centerOf("menu.more", tileBox(3)),
+    centerOf("log.warmup", tileBox(0)),
+    centerOf("log.training", tileBox(1)),
+    {"training.quick",266,215,kUntimed},
+    {"training.set.more",269,71,kUntimed},
+    centerOf("log.endurance", tileBox(2)),
+    centerOf("log.rest", tileBox(3)),
+    centerOf("log.end", tileBox(1)),
+    {"log.change", 266,215,kUntimed},
+    centerOf("log.clock", tileBox(0)),
+    centerOf("log.stats", tileBox(2)),
+    {"log.play",266,215,kUntimed},
+    {"sheet.back",54,215,kUntimed},
+    {"sheet.again",266,215,kUntimed},
+    {"log.done",54,215,kUntimed},
+    {"summary.close",236,215,kUntimed},
+    {"end.session",236,145,kUntimed},
+    {"grade.next",282,74,kUntimed},
+    {"grade.prev",38,74,kUntimed},
+    {"grade.vb",47,117,kUntimed},
+    {"grade.drift",57,117,kUntimed},
+    centerOf("retry", kRetryShortcut),
+    centerOf("rest.break", kRestShortcut),
+    {"shortcut.session",255,46,kUntimed},
+    {"entry.first",80,64,kUntimed},
+    {"confirm.right",245,215,kUntimed},
     {"select.dusty", 40, 150, {0, 100, 80, 115}},
     {"select.kip", 120, 150, {80, 100, 80, 115}},
     {"select.craggy", 200, 150, {160, 100, 80, 115}},
     {"select.momo", 280, 150, {240, 100, 80, 115}},
-    {"select.back", 34, 17, {4, 6, 60, 23}},
-    {"info.back", 96, 193, {44, 181, 104, 24}},
-    {"info.confirm", 224, 193, {172, 181, 104, 24}},
-    {"clock.hour+", 270, 50, {254, 30, 40, 40}},
-    {"clock.min+", 270, 90, {254, 70, 40, 40}},
-    {"clock.ampm+", 270, 130, {254, 110, 40, 40}},
-    {"clock.save", 229, 170, {164, 150, 130, 40}},
-    {"clock.cancel", 91, 170, {26, 150, 130, 40}},
-    {"clock.hour-", 184, 50, {164, 30, 40, 40}},
-    {"clock.min-", 184, 90, {164, 70, 40, 40}},
-    {"clock.ampm-", 184, 130, {164, 110, 40, 40}},
-    {"clock.month-", 46, 50, {26, 30, 40, 40}},
-    {"clock.month+", 136, 50, {116, 30, 40, 40}},
-    {"clock.day-", 46, 90, {26, 70, 40, 40}},
-    {"clock.day+", 136, 90, {116, 70, 40, 40}},
-    {"clock.year-", 46, 130, {26, 110, 40, 40}},
-    {"clock.year+", 136, 130, {116, 110, 40, 40}},
-    {"undo", 284, 42, {252, 24, 64, 36}},
-    {"same", kSameRect.x + kSameRect.w / 2, kSameRect.y + kSameRect.h / 2, {kSameRect.x, kSameRect.y, kSameRect.w, kSameRect.h}},
+    centerOf("select.back", caveButtonRect(CaveButton::GridBack)),
+    centerOf("select.history", caveButtonRect(CaveButton::GridHistory)),
+    {"sheet.home",160,215,kUntimed},
+    centerOf("info.back", caveButtonRect(CaveButton::NoteBack)),
+    centerOf("info.confirm", caveButtonRect(CaveButton::NoteConfirm)),
+    {"clock.hour+", 235,155,kUntimed},
+    {"clock.hour-", 86,155,kUntimed},
+    {"clock.min+", 235,155,kUntimed},
+    {"clock.min-", 86,155,kUntimed},
+    {"clock.ampm+", 235,155,kUntimed},
+    {"clock.ampm-", 86,155,kUntimed},
+    {"clock.month+", 235,155,kUntimed},
+    {"clock.month-", 86,155,kUntimed},
+    {"clock.day+", 235,155,kUntimed},
+    {"clock.day-", 86,155,kUntimed},
+    {"clock.year+", 235,155,kUntimed},
+    {"clock.year-", 86,155,kUntimed},
+    {"clock.save",266,215,kUntimed},
+    {"clock.cancel",54,215,kUntimed},
+    centerOf("undo", kUndoRect),
     {"pet", 196, 120, {142, 60, 110, 95}},
     {"pet.dusty", 120, 160, kUntimed},
     {"log.gap", 160, 74, kUntimed},
@@ -278,7 +292,7 @@ namespace sim
     exit(2);
   }
 
-  enum class Op { Wait, Tap, Hold, Slide, Rest, Lift, Nudge, Label, Shot, ExpectText, ExpectNoText, ExpectDimmedText, ExpectNvs, ExpectStored, ExpectPixel, ExpectColorIn, ExpectNoColorIn, Reboot, SetRtc, SetBattery, DrainClockBattery, StallAcrossWrap, StallBeforeLastNote, RtcTurnsAtSleepIn, WaitForSleepTimer, Store, EraseStored, CutPower, CutPowerAfterClockWrite, Tilt, ImuReads, ExpectTone, ExpectToneCut, ExpectBuzz, ExpectBacklight, ExpectAsleep, TapLabel, ExpectSerial };
+  enum class Op { Wait, Tap, Hold, Slide, Rest, Lift, Nudge, Label, Shot, ExpectText, ExpectNoText, ExpectDimmedText, ExpectNvs, ExpectStored, ExpectPixel, ExpectColorIn, ExpectNoColorIn, Reboot, SetRtc, SetBattery, DrainClockBattery, StallAcrossWrap, StallBeforeLastNote, RtcTurnsAtSleepIn, WaitForSleepTimer, Store, EraseStored, FailWrite, CutPower, CutPowerAfterClockWrite, Tilt, ImuReads, ExpectTone, ExpectToneCut, ExpectBuzz, ExpectBacklight, ExpectAsleep, TapLabel, ExpectSerial };
 
   struct Action
   {
@@ -328,18 +342,6 @@ namespace sim
   Action label(const char *what) { return {Op::Label, 0, what}; }
   Action shot(const char *what) { return {Op::Shot, 0, what}; }
   Action expectText(const char *text) { return {Op::ExpectText, 0, text}; }
-  // The log title is today's attempts and sends. gained is not part of the label.
-  Action expectToday(int attempts, int sends, int gained) {
-    static char kept[256][32];
-    static int used = 0;
-    if (used >= 256) {
-      fprintf(stderr, "expectToday ran out of label slots\n");
-      exit(2);
-    }
-    snprintf(kept[used], sizeof(kept[used]), "%d ATT %d SEND", attempts, sends);
-    (void)gained;
-    return expectText(kept[used++]);
-  }
   Action expectNoText(const char *text) { return {Op::ExpectNoText, 0, text}; }
   // Drawn but faded, like a button that does nothing right now.
   Action expectDimmedText(const char *text) { return {Op::ExpectDimmedText, 0, text}; }
@@ -351,6 +353,7 @@ namespace sim
   Action eraseStored(const char *key) { return {Op::EraseStored, 0, key}; }
   // The power fails just before the next flash write; the next reboot() boots
   // from what flash and the RTC kept.
+  Action failWrite() { return {Op::FailWrite, 0, nullptr}; }
   Action cutPowerBeforeNextWrite(void) { return {Op::CutPower, 0, nullptr}; }
   // The power fails just after the sketch's next RTC write, before any flash
   // write that follows it.
@@ -363,9 +366,9 @@ namespace sim
   Action expectNoColorIn(int x, int y, int w, int h, int r, int g, int b) { return {Op::ExpectNoColorIn, 0, nullptr, nullptr, {x, y, w, h, r, g, b}}; }
   Action reboot(void) { return {Op::Reboot, 0, nullptr}; }
   Action setRtc(int year, int month, int day, int hour, int minute) { return {Op::SetRtc, 0, nullptr, nullptr, {year, month, day, hour, minute}}; }
-  // Sets M5.Power.getBatteryLevel(), 0 to 100. The mark reads that getter.
-  Action setBattery(int level) { return {Op::SetBattery, 0, nullptr, nullptr, {level}}; }
   // The RTC's backup supply dropped, so it raises its voltage-low flag until the time is written.
+  Action setBattery(int level) { return {Op::SetBattery, 0, nullptr, nullptr, {level}}; }
+  Action expectSerial(const char *text) { return {Op::ExpectSerial, 0, text}; }
   Action drainClockBattery(void) { return {Op::DrainClockBattery, 0, nullptr}; }
   // Runs until a frame is due in the last 33 ms before millis() wraps, then
   // stalls the board past the wrap, as a slow flash write can. Needs a seed
@@ -398,8 +401,6 @@ namespace sim
   // The backlight's level now, 0 to 255. It reads 0 while the panel sleeps.
   Action expectBacklight(int level) { return {Op::ExpectBacklight, 0, nullptr, nullptr, {level}}; }
   Action expectAsleep(bool asleep) { return {Op::ExpectAsleep, 0, nullptr, nullptr, {asleep}}; }
-  // The serial dump captured since the scenario started. Passes when that text contains text.
-  Action expectSerial(const char *text) { return {Op::ExpectSerial, 0, text}; }
   // Taps the middle of the words text wherever they show on screen. Where
   // they do not, it only waits as long as the tap would have taken.
   Action tapLabel(const char *text) { return {Op::TapLabel, 90, text}; }
@@ -460,10 +461,8 @@ namespace sim
         tap("log.rest"), label("rest"), wait(2000),
         tap("log"), label("log"), wait(500),
         tap("log.end"), label("summary"), wait(1500), shot("summary"),
-        tap("summary.end"), wait(400),
-        tap("summary.end"), wait(300),
-        tap("log.done"), label("idle-happy"), wait(1000),
-        hold("scene-right", 700), label("select"), wait(1500),
+        tap("summary.close"), label("idle-happy"), wait(1000),
+        hold("scene-right", 1600), label("select"), wait(1500),
         tap("select.back"), label("idle-happy"), wait(1500),
       }});
     }
@@ -486,13 +485,10 @@ namespace sim
         label("happy"), wait(4000), shot("happy"),
         tap("log"), label("log"), wait(600), shot("log"),
         tap("log.end"), label("summary"), wait(600), shot("summary"),
-        hold("sheet.back", 180), label("log"), wait(200),
-        tap("log.end"), wait(200),
-        tap("summary.end"), wait(200),
-        tap("summary.end"), wait(200),
-        tap("log.clock"), label("clock"), wait(600), shot("clock"),
-        tap("clock.cancel"), label("idle"), wait(400),
-        hold("scene-right", 700), label("select"), wait(1200), shot("select"),
+        tap("summary.close"), label("idle"), wait(400),
+        tap("log"), wait(400), tap("log.clock"), label("clock"), wait(600), shot("clock"),
+        tap("clock.cancel"), wait(200), tap("sheet.home"), label("idle"), wait(400),
+        hold("scene-right", 1600), label("select"), wait(1200), shot("select"),
         tap(kSelectTargets[c]), label("select-info"), wait(1200), shot("select-info"),
       }, false});
     }
@@ -503,6 +499,7 @@ namespace sim
       tap("pet"), label("pet"), wait(250), shot("pet"), wait(1500),
       tap("log"), label("log"), wait(600),
       hold("log.training", 400), shot("log-held"),
+      wait(200), shot("training"), tap("training.quick"),
       label("boost"), wait(1500), shot("boost"),
     }, false, CLIMB_BUDDY_UI_LOG_TILES});
     all.push_back({"cap-kip", {1, 70, true, kDailyCap - 2}, {
@@ -531,8 +528,7 @@ namespace sim
       label("idle"), wait(1500),
       tap("log"), label("log"), wait(500), tap("log.endurance"), label("boost"), wait(2000),
       tap("log"), label("log"), wait(500), tap("log.endurance"), label("boost"), wait(2000),
-      tap("log"), label("log"), wait(500), tap("log.training"), label("boost"), wait(2000),
-      tap("sheet.back"), wait(300),
+      tap("log"), label("log"), wait(500), tap("log.training"), wait(200), tap("training.quick"), label("boost"), wait(2000),
       label("tired"), wait(5500), shot("tired"),
       tap("log"), label("log"), wait(500), tap("log.rest"), label("rest"), wait(2500), shot("rested"),
     }, false, CLIMB_BUDDY_UI_LOG_TILES});
@@ -595,7 +591,7 @@ namespace sim
     // gear, and then each climber's note. The bench does not time it.
     all.push_back({"cave-grown", grown(1, kStages[4].days, 4), {
       label("idle"), wait(1000),
-      hold("scene-right", 700), label("select"), wait(1500), shot("select"),
+      hold("scene-right", 1600), label("select"), wait(1500), shot("select"),
       tap("select.dusty"), label("select-info"), wait(1000), shot("dusty"),
       tap("info.back"), label("select"), wait(500),
       tap("select.kip"), label("select-info"), wait(1000), shot("kip"),
@@ -617,18 +613,18 @@ namespace sim
       all.push_back({"fuzz-" + std::to_string(seed), {}, {}, false, CLIMB_BUDDY_UI, seed});
     }
 
-    // Screenshots of the grade sheet, the scrolling log sheet, and history.
+    // Screenshots of the grade sheet, the menu and activities, and history.
     // Not part of --all: the named run from tools/sim/previews.py records them.
     std::vector<Action> gradeSteps;
     std::vector<Action> historySteps;
     auto onto = [](std::vector<Action> &dest, const Action &step) { dest.push_back(step); };
-    auto pans = [&](std::vector<Action> &dest, int n) {
-      for (int i = 0; i < n; ++i) { onto(dest, slide("log.pan-from", "log.pan-to")); }
+    auto advanceGrades = [&](std::vector<Action> &dest, int n) {
+      for (int i = 0; i < n; ++i) { onto(dest, tap("grade.next")); onto(dest, wait(150)); }
     };
     auto climb = [&](std::vector<Action> &dest, bool send, const char *grade, int n) {
       onto(dest, tap(send ? "send.only" : "attempt.only"));
       onto(dest, wait(220));
-      pans(dest, n);
+      advanceGrades(dest, n);
       onto(dest, tapLabel(grade));
       onto(dest, wait(240));
     };
@@ -637,11 +633,7 @@ namespace sim
       onto(dest, wait(180));
       onto(dest, tap("log.end"));
       onto(dest, wait(180));
-      onto(dest, tap("summary.end"));
-      onto(dest, wait(180));
-      onto(dest, tap("summary.end"));
-      onto(dest, wait(180));
-      onto(dest, tap("log.done"));
+      onto(dest, tap("summary.close"));
       onto(dest, wait(220));
     };
     onto(gradeSteps, tap("log"));
@@ -651,9 +643,9 @@ namespace sim
     onto(gradeSteps, tap("log"));
     onto(gradeSteps, wait(200));
     onto(gradeSteps, tap("log.training"));
-    onto(gradeSteps, wait(250));
-    onto(gradeSteps, tap("sheet.back"));
     onto(gradeSteps, wait(200));
+    onto(gradeSteps, tap("training.quick"));
+    onto(gradeSteps, wait(250));
     onto(gradeSteps, tap("log"));
     onto(gradeSteps, wait(200));
     onto(gradeSteps, tap("log.rest"));
@@ -661,7 +653,7 @@ namespace sim
     onto(gradeSteps, tap("log"));
     onto(gradeSteps, wait(300));
     onto(gradeSteps, shot("log-top"));
-    onto(gradeSteps, slide("log.pan-from", "log.pan-to"));
+    onto(gradeSteps, tap("menu.activities"));
     onto(gradeSteps, wait(200));
     onto(gradeSteps, shot("log-bottom"));
     onto(gradeSteps, tap("log"));
@@ -670,12 +662,13 @@ namespace sim
     onto(gradeSteps, tap("attempt.only"));
     onto(gradeSteps, wait(250));
     onto(gradeSteps, shot("grade-boulder-top"));
+    advanceGrades(gradeSteps, 1);
     onto(gradeSteps, tapLabel("V8"));
     onto(gradeSteps, wait(240));
     onto(gradeSteps, tap("attempt.only"));
     onto(gradeSteps, wait(250));
     onto(gradeSteps, shot("grade-boulder-mid"));
-    pans(gradeSteps, 3);
+    advanceGrades(gradeSteps, 1);
     onto(gradeSteps, tapLabel("V17"));
     onto(gradeSteps, wait(240));
     onto(gradeSteps, tap("attempt.only"));
@@ -688,13 +681,13 @@ namespace sim
     onto(gradeSteps, tap("send.only"));
     onto(gradeSteps, wait(250));
     onto(gradeSteps, shot("grade-rope-top"));
-    pans(gradeSteps, 4);
+    advanceGrades(gradeSteps, 2);
     onto(gradeSteps, tapLabel("5.11d"));
     onto(gradeSteps, wait(240));
     onto(gradeSteps, tap("send.only"));
     onto(gradeSteps, wait(250));
     onto(gradeSteps, shot("grade-rope-mid"));
-    pans(gradeSteps, 4);
+    advanceGrades(gradeSteps, 3);
     onto(gradeSteps, tapLabel("5.15d"));
     onto(gradeSteps, wait(240));
     onto(gradeSteps, tap("send.only"));
@@ -706,18 +699,18 @@ namespace sim
     {
       onto(historySteps, setRtc(2026, 11, day, 10, 0));
       onto(historySteps, wait(400));
-      climb(historySteps, false, "SKIP", 0);
+      climb(historySteps, false, "UNGRADED", 0);
       closeSession(historySteps);
     }
     onto(historySteps, setRtc(2026, 12, 1, 10, 0));
     onto(historySteps, wait(400));
-    climb(historySteps, false, "SKIP", 0);
+    climb(historySteps, false, "UNGRADED", 0);
     closeSession(historySteps);
     onto(historySteps, setRtc(2026, 12, 2, 10, 0));
     onto(historySteps, wait(400));
-    climb(historySteps, true, "V17", 3);
+    climb(historySteps, true, "V17", 2);
     for (int i = 0; i < 3; ++i) { climb(historySteps, true, "V17", 0); }
-    for (int i = 0; i < 11; ++i) { climb(historySteps, false, "SKIP", 0); }
+    for (int i = 0; i < 11; ++i) { climb(historySteps, false, "UNGRADED", 0); }
     closeSession(historySteps);
     onto(historySteps, setRtc(2026, 12, 4, 10, 0));
     onto(historySteps, wait(400));
@@ -725,22 +718,23 @@ namespace sim
     onto(historySteps, wait(220));
     onto(historySteps, tapLabel("ROPE"));
     onto(historySteps, wait(180));
-    pans(historySteps, 4);
+    advanceGrades(historySteps, 3);
     onto(historySteps, tapLabel("5.12d"));
     onto(historySteps, wait(240));
     climb(historySteps, false, "5.13a", 0);
     climb(historySteps, false, "5.12d", 0);
     climb(historySteps, false, "5.12d", 0);
-    pans(historySteps, 0);
     onto(historySteps, tap("attempt.only"));
     onto(historySteps, wait(220));
-    onto(historySteps, slide("log.pan-back-from", "log.pan-back-to"));
+    onto(historySteps, tap("grade.prev"));
     onto(historySteps, wait(80));
     onto(historySteps, tapLabel("5.11a"));
     onto(historySteps, wait(240));
-    climb(historySteps, false, "SKIP", 0);
     onto(historySteps, setRtc(2026, 12, 5, 9, 0));
     onto(historySteps, wait(700));
+    climb(historySteps, false, "UNGRADED", 0);
+    onto(historySteps, tapLabel("CONTINUE"));
+    onto(historySteps, wait(200));
     closeSession(historySteps);
     onto(historySteps, setRtc(2026, 12, 6, 10, 0));
     onto(historySteps, wait(400));
@@ -748,16 +742,16 @@ namespace sim
     onto(historySteps, wait(220));
     onto(historySteps, tapLabel("BOULDER"));
     onto(historySteps, wait(180));
+    onto(historySteps, tap("grade.prev"));
+    onto(historySteps, wait(180));
     onto(historySteps, tapLabel("V12"));
     onto(historySteps, wait(240));
     for (int i = 0; i < 2; ++i) { climb(historySteps, true, "V12", 0); }
-    for (int i = 0; i < 8; ++i) { climb(historySteps, false, "SKIP", 0); }
+    for (int i = 0; i < 8; ++i) { climb(historySteps, false, "UNGRADED", 0); }
     closeSession(historySteps);
     for (int i = 0; i < 2; ++i) { climb(historySteps, true, "V8", 0); }
-    for (int i = 0; i < 4; ++i) { climb(historySteps, false, "SKIP", 0); }
+    for (int i = 0; i < 4; ++i) { climb(historySteps, false, "UNGRADED", 0); }
     onto(historySteps, tap("log"));
-    onto(historySteps, wait(200));
-    onto(historySteps, slide("log.pan-from", "log.pan-to"));
     onto(historySteps, wait(200));
     onto(historySteps, tap("log.history"));
     onto(historySteps, wait(300));
@@ -1276,8 +1270,9 @@ namespace sim
     M5.Rtc.base = (time_t)rtc;
     M5.Rtc.baseMs = millis();
     M5.Rtc.voltLow = voltLow != 0;
-    char ns[64], key[64], hex[2048];
-    while (fscanf(f, "%63s %63s %2047s", ns, key, hex) == 3)
+    char ns[64], key[64], hex[8192];
+    static_assert(2*kStateBytes < sizeof(hex), "simulator save must fit hex buffer");
+    while (fscanf(f, "%63s %63s %8191s", ns, key, hex) == 3)
     {
       std::vector<uint8_t> bytes;
       for (size_t i = 0; hex[i] && hex[i + 1]; i += 2)
@@ -1337,12 +1332,6 @@ namespace layout
     switch (h.part)
     {
     case HeldPart::Bar: return h.bar == BarButton::Attempt ? "bar ATTEMPT" : h.bar == BarButton::Log ? "bar LOG" : "bar SEND";
-    case HeldPart::Log:
-      for (const LogTileFace &face : kLogTiles)
-      {
-        if (face.tile == h.tile) { return std::string("log ") + face.label; }
-      }
-      break;
     case HeldPart::Clock:
       if (h.clock == ClockControl::Save) { return "clock SAVE"; }
       if (h.clock == ClockControl::Cancel) { return "clock CANCEL"; }
@@ -1354,16 +1343,14 @@ namespace layout
       break;
     case HeldPart::Cave:
       if (h.cave == CaveButton::GridBack) { return "cave BACK"; }
+      if (h.cave == CaveButton::GridHome) { return "cave HOME"; }
+      if (h.cave == CaveButton::GridHistory) { return "cave HISTORY"; }
       if (h.cave == CaveButton::NoteBack) { return "note BACK"; }
       if (h.cave == CaveButton::NoteConfirm) { return "note CONFIRM"; }
       return std::string("cave ") + kSelectNames[plateClimber(h.cave)];
-    case HeldPart::Summary: return "summary";
+    case HeldPart::Menu: return std::string("menu ") + std::to_string(h.index);
     case HeldPart::Pet: return std::string("pet ") + kCharacters[characterIndex].name;
     case HeldPart::Undo: return "UNDO chip";
-    case HeldPart::Back: return overlay == kOverlayStats ? "stats BACK" : "play BACK";
-    case HeldPart::Again: return "play AGAIN";
-    case HeldPart::GradeCancel: return "bar CANCEL";
-    case HeldPart::Same: return "same problem";
     case HeldPart::None: break;
     }
     return "unnamed";
@@ -1385,8 +1372,6 @@ namespace layout
 
   std::map<std::string, Rect> touchAreas(void)
   {
-    // setup() clears history. A zeroed last grade is VB, which would draw a chip.
-    historyClear(history);
     std::map<std::string, Rect> areas;
     screen = Screen::Play;
     for (int c = 0; c < kCharacterCount; ++c)
@@ -1398,11 +1383,15 @@ namespace layout
       shown = buildScene(millis());
       probeTouch(areas);
     }
-    for (int sheet : {kOverlayLog, kOverlaySummary, kOverlayClock, kOverlayStats, kOverlayGame, kOverlayGrade, kOverlayHistory, kOverlayDetail, kOverlayHang})
+    for (int sheet : {kOverlayLog, kOverlaySummary, kOverlayClock, kOverlayStats, kOverlayGame, kOverlayGrade, kOverlayHistory, kOverlayDetail})
     {
       overlay = sheet;
       // A finished round shows AGAIN too.
       game.over = sheet == kOverlayGame;
+      if (game.over) {
+        restMode.begin(0);
+        restMode.launch(RestPage::Catch,0);
+      }
       probeTouch(areas);
     }
     selectCanReturn = true;
@@ -1447,7 +1436,7 @@ namespace layout
     printf(", \"bar\": ");
     putRect(statsBarRect());
     printf(", \"rows\": [");
-    for (int row = 0; row < kStatsRows; ++row)
+    for (int row = 0; row < kStatsRecordRows; ++row)
     {
       printf("%s[", row ? ", " : "");
       putRect(statsRowRect(row));
@@ -1474,8 +1463,7 @@ namespace layout
     // The widest values each screen can show.
     const When widest = {2099, 9, 30, 12, 59};
     const int widestHappiness = 100;
-    const int widestCount = 999;
-    const Summary counts = {widestCount, widestCount, widestCount, widestCount, widestCount, widestCount};
+
 
     printf("{\n  \"slices\": {\"button\": %d, \"panel\": %d, \"lime\": %d},\n", kBtnSlice, kPanelSlice, kLimeSlice);
     printf("  \"scene\": ");
@@ -1508,25 +1496,13 @@ namespace layout
       putRect(buttonRect(button));
     }
     printf("], \"texts\": ");
-    putTexts(printedBy([](M5Canvas &canvas) { drawButtons(canvas, 0, kOverlayNone, BarButton::None); }));
-    printf(", \"open_texts\": ");
-    putTexts(printedBy([](M5Canvas &canvas) { drawButtons(canvas, 0, kOverlayLog, BarButton::None); }));
-
-    printf("},\n  \"log\": {\"tiles\": [");
-    bool firstTile = true;
-    for (const LogTileFace &face : kLogTiles)
-    {
-      if (face.tile == LogTile::History) { continue; }
-      printf("%s{\"label\": \"%s\", \"rect\": ", firstTile ? "" : ", ", face.label);
-      putRect(logTileRect(face.tile));
-      printf("}");
-      firstTile = false;
-    }
-    printf("], \"texts\": ");
-    putTexts(printedBy([](M5Canvas &canvas) { drawLogMenu(canvas, 0, {kDailyCap, LogTile::None}); }));
-
+    putTexts(printedBy([](M5Canvas &canvas) { drawButtons(canvas, 0, BarButton::None); }));
     printf("},\n  \"undo\": {\"chip\": ");
     putRect(kUndoRect);
+    printf(", \"session\": ");
+    putRect(kSessionShortcut);
+    printf(", \"retry\": ");
+    putRect(kRetryShortcut);
     printf(", \"line\": ");
     putRect(undoLineRect(0, kUndoLineW));
     printf(", \"texts\": ");
@@ -1544,35 +1520,14 @@ namespace layout
     printf(", \"bubble_texts\": ");
     putTexts(printedBy([&](M5Canvas &canvas) { drawBubble(canvas, bubble); }));
 
-    printf("},\n  \"summary\": {\"date\": ");
-    putRect(summaryDateRect());
-    printf(", \"foot\": ");
-    putRect(summaryFootRect());
-    printf(", \"back\": ");
-    putRect(backChipRect());
-    printf(", \"texts\": ");
-    putTexts(printedBy([&](M5Canvas &canvas) { drawSummary(canvas, 0, {counts, kDailyCap, widest, false, false, false}); }));
-
-    printf("},\n  \"clock\": {\"fields\": [");
-    for (const ClockStepper &stepper : kClockSteppers)
-    {
-      printf("%s{\"label\": \"%s\", \"minus\": ", &stepper == kClockSteppers ? "" : ", ", stepper.label);
-      putRect(stepperRect(stepper.field, false));
-      printf(", \"plus\": ");
-      putRect(stepperRect(stepper.field, true));
-      printf("}");
-    }
-    printf("], \"buttons\": [");
-    putRect(clockControlRect(ClockControl::Cancel));
-    printf(", ");
-    putRect(clockControlRect(ClockControl::Save));
-    printf("], \"texts\": ");
-    putTexts(printedBy([&](M5Canvas &canvas) { drawClock(canvas, 0, {widest, ClockControl::None}); }));
-
     printf("},\n  \"cave\": {\"title\": ");
     putRect({kSelectTitleX, kSelectTitleY, kSelectTitleW, kSelectTitleH});
     printf(", \"back\": ");
     putRect(caveButtonRect(CaveButton::GridBack));
+    printf(", \"home\": ");
+    putRect(caveButtonRect(CaveButton::GridHome));
+    printf(", \"history\": ");
+    putRect(caveButtonRect(CaveButton::GridHistory));
     printf(", \"plates\": [");
     for (int i = 0; i < kCharacterCount; ++i)
     {
@@ -1600,61 +1555,116 @@ namespace layout
       printf("}");
     }
 
-    printf("\n  ],\n  \"sheets\": [");
-    printf("\n    {\"title\": \"STATS\", \"back\": ");
-    putRect(backChipRect());
-    printf(", \"content\": ");
-    putRect(statsContentRect());
-    printf(", \"texts\": ");
-    putTexts(printedBy([](M5Canvas &canvas) { drawStats(canvas, 0, {false, widestStats(1)}); }));
-    printf("}");
-    // A round under way with the widest score and the hint up, and two
-    // ended rounds, one with a new best.
-    GameSheet playing = {};
-    playing.on = true;
-    playing.score = 999;
-    playing.hint = true;
-    playing.barW = kFieldW;
-    playing.confettiMs = -1;
-    GameSheet over = playing;
-    over.over = true;
-    over.hint = false;
-    over.best = 999;
-    GameSheet best = over;
-    best.newBest = true;
-    printf(",\n    {\"title\": \"PLAY\", \"back\": ");
-    putRect(backChipRect());
-    printf(", \"texts\": ");
-    putTexts(printedBy([](M5Canvas &canvas) { drawGame(canvas, 0, {}); }));
-    printf(", \"game\": {\"playing_texts\": ");
-    putTexts(printedBy([&](M5Canvas &canvas) { drawGame(canvas, 0, playing); }));
-    printf(", \"field\": ");
-    putRect(kFieldRect);
-    printf(", \"bar\": ");
-    putRect(kRoundBarRect);
-    printf(", \"hint\": ");
-    putRect(kHintRect);
-    printf(", \"results\": ");
-    putRect(kResultsRect);
-    printf(", \"again\": ");
-    putRect(againChipRect());
-    printf(", \"over_texts\": ");
-    putTexts(printedBy([&](M5Canvas &canvas) { drawGame(canvas, 0, over); }));
-    printf(", \"best_texts\": ");
-    putTexts(printedBy([&](M5Canvas &canvas) { drawGame(canvas, 0, best); }));
-    printf("}}");
-    printf(",\n    {\"title\": \"HANGBOARD\", \"back\": ");
-    putRect(backChipRect());
-    printf(", \"content\": ");
-    putRect(hangBodyRect());
-    printf(", \"texts\": ");
-    putTexts(printedBy([](M5Canvas &canvas) { drawHang(canvas, 0, {true, 7, false}); }));
-    printf("}");
-
-    printf("\n  ]");
+    printf("\n  ],\n  \"menus\": [");
+    historyClear(history);
+    pet = kNewPet;
+    pet.progress.ymd = 20261204;
+    pet.session = {99,99,12,12,12,12};
+    for (int i=0; i<5; ++i) {
+      historyAdd(history, pet, packClimb(true, true, 33));
+      historyAdd(history, pet, packClimb(true, false, 18));
+      historyAdd(history, pet, 42);
+      if (i<4) historyClose(history);
+    }
+    nav.entry = 0;
+    detailSession = history.open;
+    breakdown.fill(history.sessions[detailSession]);
+    characterIndex = 2;
+    bool first = true;
+    for (int kind=1; kind<=kLastOverlay; ++kind) {
+      overlay = kind;
+      int states = kind==kRestMode ? 8 : kind==kTraining ? 20 : kind==kOverlayGrade ? 9 : kind==kHelp ? 4 : kind==kOverlayGame ? 3 :
+                   (kind==kOverlayClock || kind==kOverlayHistory) ? 2 : 1;
+      for (int state=0; state<states; ++state) {
+        gradeRope = kind==kOverlayGrade && state>=3;
+        nav.page = kind==kOverlayGrade ? (gradeRope?state-3:state) : 0;
+        nav.tip = kind==kHelp ? state : 0;
+        nav.historyPage = kind==kOverlayHistory ? state : 0;
+        needClock = kind==kOverlayClock && state;
+        game.over = kind==kOverlayGame && state;
+        if (restOverlay(kind)) {
+          restMode.duration = 600;
+          restMode.begin(0);
+          restMode.launch(kind==kOverlayGame ? RestPage::Catch : RestPage(state),0);
+        }
+        if (kind==kTraining) {
+          workout = {};
+          if (state >= 1 && state <= 4) {
+            workout.protocol = Protocol(state-1);
+            workout.page = WorkoutPage::Setup;
+          } else if (state >= 5 && state <= 8) {
+            workout.protocol = Protocol::FourByFour;
+            workout.begin(0);
+            int count = state==5 ? 0 : state==6 ? 12 : state==7 ? 15 : 16;
+            for (int i=0; i<count; ++i) {
+              workout.tick(i*240000u);
+              workout.record(i%2, i*240000u);
+            }
+            undoSaved = count > 0;
+          } else if (state >= 13) {
+            history.workouts = {};
+            workout.sets = 10;
+            workout.repeaterSeconds = workout.recovery = 600;
+            if (state == 13) workout.page = WorkoutPage::Sets;
+            else if (state == 14) {
+              workout.begin(0);
+              workout.tick(605000);
+            } else {
+              if (state > 15) {
+                for (int i=0; i<4; ++i) {
+                  workout.protocol = Protocol(i);
+                  history.workouts.add(workout.result(daysSince2020(20261204),905,0));
+                }
+              }
+              workout.page = state <= 16 ? WorkoutPage::Records : WorkoutPage::Detail;
+              nav.workoutRow = state <= 16 ? 0 : state-16;
+            }
+          } else if (state >= 9) {
+            workout.protocol = state==9 ? Protocol::Arc : Protocol::Repeaters;
+            workout.begin(0);
+            workout.tick(state==12 ? 65000 : state==11 ? 12000 : 5000);
+            if (state==11) workout.togglePause(12000);
+          }
+        }
+        ControlList controls;
+        menuControls(controls);
+        printf("%s{\"kind\":%d,\"state\":%d,\"boxes\":[", first?"":",",kind,state);
+        first = false;
+        for (int i=0;i<controls.count;i++) {
+          if (i) printf(",");
+          putRect(controls.buttons[i].box);
+        }
+        // The holds and timing bar are drawn as graphics instead of text.
+        printf("],\"graphics\":[");
+        bool firstGraphic = true;
+        for (int i=0; i<controls.count; ++i) {
+          const MenuButton &btn = controls.buttons[i];
+          if (kind == kRestMode && ((restMode.page == RestPage::Recall && btn.key >= RestCellKey)
+              || (btn.key == JumpKey && btn.box.y < 193))) {
+            printf("%s%d",firstGraphic ? "" : ",",i);
+            firstGraphic = false;
+          }
+        }
+        printf("],\"texts\":");
+        PlayScene scene = buildScene(millis()).play;
+        if (kind==kOverlayGame) {
+          GameSheet &round = scene.overlay.game;
+          round.on = true;
+          round.over = game.over;
+          round.newBest = state==2;
+          round.hint = !game.over;
+          round.score = round.best = 999;
+          round.confettiMs = -1;
+        }
+        putTexts(printedBy([&](M5Canvas &c) { drawNavigation(c,scene); }));
+        printf("}");
+      }
+    }
+    printf("]");
+    needClock = false;
     putStats();
     printf(",\n  \"touch\": [");
-    bool first = true;
+    first = true;
     for (const auto &area : touchAreas())
     {
       printf("%s\n    {\"name\": \"%s\", \"rect\": ", first ? "" : ",", area.first.c_str());
@@ -1790,8 +1800,7 @@ namespace qa
       {"sA", s.attempts}, {"sS", s.sends}, {"sW", s.warm}, {"sT", s.train}, {"sE", s.endure}, {"sR", s.rest},
       {"born", g.bornYmd}, {"loggedDays", g.loggedDays}, {"stage", g.stage},
       {"streak", t.streak}, {"bestStreak", t.bestStreak}, {"totalAttempts", t.totalAttempts}, {"totalSends", t.totalSends},
-      {"totalLogs", t.totalLogs}, {"weekStart", t.weekStartYmd}, {"weekGain", t.weekGain}, {"bestWeek", t.bestWeek},
-      {"weekRests", t.weekRests},
+      {"weekRests", t.weekRests}, {"workouts", (int)spare.workouts.count}, {"totalLogs", t.totalLogs}, {"weekStart", t.weekStartYmd}, {"weekGain", t.weekGain}, {"bestWeek", t.bestWeek},
       {"energy", loaded.energy.level}, {"lastCall", w.lastCallYmd}, {"version", blobLen ? blob[0] : 0},
     };
   }
@@ -1888,17 +1897,17 @@ namespace qa
       saw = "backlight " + std::to_string(M5.Display.panel.brightness);
       ok = M5.Display.panel.brightness == a.n[0];
     }
+    else if (a.op == Op::ExpectSerial)
+    {
+      snprintf(want, sizeof(want), "serial output containing %s", a.arg);
+      ok = Serial.captured.find(a.arg) != std::string::npos;
+      saw = Serial.captured;
+    }
     else if (a.op == Op::ExpectAsleep)
     {
       snprintf(want, sizeof(want), "expectAsleep(%s)", a.n[0] ? "true" : "false");
       saw = rec.asleep ? "asleep" : "awake";
       ok = rec.asleep == (a.n[0] != 0);
-    }
-    else if (a.op == Op::ExpectSerial)
-    {
-      snprintf(want, sizeof(want), "expectSerial(\"%s\")", a.arg);
-      ok = a.arg && Serial.captured.find(a.arg) != std::string::npos;
-      saw = Serial.captured.empty() ? std::string("(empty serial)") : Serial.captured;
     }
     if (ok) { return; }
     rec.shot("fail");
@@ -2036,6 +2045,31 @@ namespace sim
   bool completesLog(const char *name)
   {
     return strcmp(name, "attempt") == 0 || strcmp(name, "send") == 0 || strcmp(name, "bezel.left") == 0 || strcmp(name, "bezel.right") == 0;
+  }
+
+  // Named destinations follow the same intermediate taps as the device.
+  // Individual menu and field targets are also available for navigation tests.
+  void approach(Recorder &rec, const std::string &name)
+  {
+    auto hit = [&](const Target &t) { rec.press(t, 80); rec.run(80); };
+    if (overlay == kOverlayLog) {
+      if (name == "log.warmup" || name == "log.training" || name == "log.rest" || name == "log.endurance")
+        hit(target("menu.activities"));
+      if (name == "log.clock" || name == "log.play") hit(target("menu.more"));
+    }
+    if (name == "log.play") {
+      if (overlay == kMore) hit({"rest",233,77,kUntimed});
+      if (restMode.page == RestPage::Setup) hit({"start-rest",160,215,kUntimed});
+      if (restMode.page == RestPage::Games) hit({"catch",233,143,kUntimed});
+    }
+    if (overlay == kOverlaySummary && name == "summary.close") hit(target("end.session"));
+    if (overlay == kOverlayClock) {
+      const char *fields[] = {"hour","min","ampm","month","day","year"};
+      for (int i=0;i<6;++i) {
+        if (name.find(std::string("clock.") + fields[i]) == 0 && i != (int)nav.field)
+          hit({"field",62+i%3*97,65+i/3*44,kUntimed});
+      }
+    }
   }
 
   void skipOpenGrade(Recorder &rec)
@@ -2182,8 +2216,6 @@ int main(int argc, char **argv)
     rec.captureOut = captureOut;
   }
   sim::active = &rec;
-  // The CSV dump lands in Serial.captured. Each scenario starts from empty.
-  Serial.clearCapture();
   if (pick->fuzzSeed) { return fuzz::run(rec, pick->fuzzSeed, resume, from); }
 
   if (resume.empty())
@@ -2204,6 +2236,7 @@ int main(int argc, char **argv)
     case Op::Wait: rec.run(s.ms); break;
     case Op::Tap:
     case Op::Hold:
+      sim::approach(rec,s.arg);
       rec.press(sim::target(s.arg), s.ms);
       // These names mean the log itself. Skip, unless the touch did not open
       // the sheet (a wake press, a slide, a dimmed button).
@@ -2239,6 +2272,7 @@ int main(int argc, char **argv)
       break;
     }
     case Op::EraseStored: sim::nvs()["climb-buddy"].erase(s.arg); break;
+    case Op::FailWrite: sim::failNextWrite = true; break;
     case Op::CutPower: sim::nvsWritesBeforeCut = 0; break;
     case Op::CutPowerAfterClockWrite: sim::cutAfterClockWrite = true; break;
     case Op::Reboot: qa::reboot(rec, out, i + 1, fixedStep); break;
@@ -2271,7 +2305,6 @@ int main(int argc, char **argv)
       rec.sleptThrough((long long)(M5.Rtc.now() - was));
       break;
     }
-    case Op::SetBattery: M5.Power.setBattery(s.n[0]); break;
     default: break;
 #endif
     }

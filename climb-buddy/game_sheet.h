@@ -32,17 +32,10 @@ const uint32_t kGameConfettiMs = 2500;
 // The bar turns orange for the last fifth of the round.
 const int kRoundBarLate = kFieldW / 5;
 
-Rect againChipRect() {
-  Rect back = backChipRect();
-  int w = labelledWidth("AGAIN");
-  return {back.x - kTileGap - w, back.y, w, kSheetChipH};
-}
-
-// The score ends where the log sheet's total does, 8px before the chip.
 Rect scoreRect() {
   int w = (int)(sizeof(kWidestScore) - 1) * kGlyphPx;
-  int top = inkTopIn(kPanelY + kPanelSlice, kSheetChipH, 1);
-  return {backChipRect().x - 8 - w, top, w + kShadowPx, kGlyphPx + kShadowPx};
+  int top = inkTopIn(19, 14, 1);
+  return {288 - w, top, w + kShadowPx, kGlyphPx + kShadowPx};
 }
 
 struct GameHold {
@@ -449,13 +442,10 @@ void drawRound(M5Canvas &canvas, int theme, const GameSheet &sheet) {
   if (!sheet.on) {
     return;
   }
-  if (sheet.over) {
-    Rect again = againChipRect();
-    drawRockButton(canvas, theme, again.x, again.y, again.w, again.h, "AGAIN", sheet.againDown);
-  } else {
+  if (!sheet.over) {
     char line[16];
     snprintf(line, sizeof(line), "SCORE %d", sheet.score);
-    drawRightText(canvas, backChipRect().x - 8, kPanelY + kPanelSlice, kSheetChipH, line, 1, sheet.scoreLit ? kName : kPaper);
+    drawRightText(canvas, 288, 19, 14, line, 1, sheet.scoreLit ? kName : kPaper);
   }
   canvas.drawRect(kFieldRect.x - 1, kFieldRect.y - 1, kFieldRect.w + 2, kFieldRect.h + 2, kInk);
   drawField(canvas, sheet);
@@ -500,9 +490,6 @@ void gameDamage(const GameSheet &was, const GameSheet &now, Add add) {
   }
   if (!now.on) {
     return;
-  }
-  if (was.againDown != now.againDown) {
-    add(againChipRect());
   }
   if (was.score != now.score || was.scoreLit != now.scoreLit) {
     add(scoreRect());

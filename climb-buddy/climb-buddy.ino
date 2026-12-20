@@ -2,17 +2,9 @@
   climb-buddy
 
   A climbing pet for the M5Stack Core2.
-  Tap Attempt or Send, then a grade or Skip, to log one.
-  Tap the climber to pet it.
-  Tap Log for warm-up, training, endurance, rest, the session, climber, clock,
-  stats, play, and history. While history is open the middle button reads
-  EXPORT and writes those sessions to the serial port.
-  Tap TRAINING to log it and open the hangboard: seven seconds on, three off, until BACK.
-  The session sheet shows the counts. END SESSION asks before they start over.
-  BACK leaves them.
-  Tap UNDO, top right, within 15 seconds to take back the last log.
-  Three minutes after an attempt, the motor buzzes once.
-  Hold for a second and a half to choose a different climber.
+  Use ATTEMPT or SEND, then a grade or LOG UNGRADED.
+  MENU opens activities, session review, progress, history and settings.
+  RETRY repeats the last grade. UNDO restores the last log for 15 seconds.
 
   Point values live in rewards.h. Where they stand is in layout.h.
 */
@@ -25,10 +17,14 @@
 #include <esp_sleep.h>
 #include "play.h"
 #include "day.h"
-#include "trace.h"
 #include "rest.h"
-#include "hang.h"
+#include "rest_games.h"
 #include "export.h"
+#include "week.h"
+#include "trace.h"
+#ifdef ARDUINO_ARCH_ESP32
+#include "startup.h"
+#endif
 
 History history;
 History undoHistory;
@@ -37,20 +33,8 @@ int pickIndex = 0;
 Screen screen = Screen::Play;
 bool selectCanReturn = false;
 int overlay = kOverlayNone;
-// Which STATS page is up. The pet does not store it.
-int statsPage = 0;
-// Set only while reading the finger that just landed, so a later look at
-// where that finger still is does not flip the page again.
-bool statsPress = false;
-// Armed only while the session sheet is up. A power cut drops it.
-bool summaryConfirm = false;
 Held held = {};
-int logScroll = 0;
-int gradeScroll = 0;
-int historyScroll = 0;
-int detailScroll = 0;
 int detailSession = -1;
-int detailTotal = 0;
 bool gradeSend = false;
 // The toggle on the grade sheet. It is saved with the climb, not on its own.
 int gradeRope = 0;
@@ -58,7 +42,6 @@ int pendingGrade = kGradeSkip;
 bool dragScroll = false;
 int dragX = 0;
 int dragY = 0;
-int dragFrom = 0;
 int dragOverlay = kOverlayNone;
 const int kNoOwner = -1;
 int ownerId = kNoOwner;
@@ -82,12 +65,11 @@ int clockSnapMinute = 0;
 
 M5Canvas canvas(&M5.Display);
 Scene shown = {};
-// The PLAY sheet's round. It lives in memory only, so the best score lasts
+// The Catch round. It lives in memory only, so the best score lasts
 // until the board restarts.
 Game game = {};
 
 const uint16_t kHoldMs = 500;
-const uint16_t kCaveHoldMs = 1500;
 
 uint32_t nextFrameAt = 0;
 
@@ -99,7 +81,20 @@ uint32_t popAt = 0;
 const uint32_t kUndoMs = 15000;
 Pet undoTo = {};
 bool undoSaved = false;
+// While a write is pending the UI allows read-only review. Keep the new values
+// in RAM and retry the failed keys, without repeating the original action.
+bool pendingPet = false, pendingOptions = false, pendingCharacter = false;
+bool pendingClock = false;
+bool pendingPreset = false;
+bool trainingCue = false;
+bool savePending() { return pendingPet || pendingOptions || pendingCharacter || pendingPreset; }
 uint32_t undoSince = 0;
+
+#include "navigation.h"
+#include "navigation_view.h"
+
+Navigation beforeReview;
+int beforeReviewDetail = -1;
 
 bool undoOpen(uint32_t now) {
   return undoSaved && now - undoSince < kUndoMs;
@@ -107,8 +102,10 @@ bool undoOpen(uint32_t now) {
 
 // A finger still on the chip when it closes holds nothing.
 void closeUndo() {
+  if (nav.corrected || (undoSaved && overlay == kTraining)) ++nav.revision;
+  nav.corrected = false;
   undoSaved = false;
-  if (held.part == HeldPart::Undo) {
+  if (held.part == HeldPart::Undo || (held.part == HeldPart::Menu && held.index == UndoKey)) {
     held = {};
   }
 }
@@ -117,11 +114,11 @@ void closeUndo() {
 const char *heldName(const Held &h) {
   static char name[24];
   switch (h.part) {
-    case HeldPart::Bar:
-      return h.bar == BarButton::Attempt ? "ATTEMPT" : h.bar == BarButton::Log ? "LOG" : h.bar == BarButton::Send ? "SEND" : "none";
-    case HeldPart::Log:
-      snprintf(name, sizeof(name), "log:%s", logTileLabel(h.tile));
+    case HeldPart::Menu:
+      snprintf(name, sizeof(name), "menu:%d", h.index);
       return name;
+    case HeldPart::Bar:
+      return h.bar == BarButton::Attempt ? "ATTEMPT" : h.bar == BarButton::Log ? "MENU" : h.bar == BarButton::Send ? "SEND" : "none";
     case HeldPart::Clock: {
       const char *what = h.clock == ClockControl::Save ? "SAVE" : h.clock == ClockControl::Cancel ? "CANCEL" : "none";
       const char *sign = "";
@@ -137,24 +134,16 @@ const char *heldName(const Held &h) {
     case HeldPart::Cave:
       if (h.cave == CaveButton::None) return "cave:none";
       if (h.cave == CaveButton::GridBack) return "cave:BACK";
+      if (h.cave == CaveButton::GridHome) return "cave:HOME";
+      if (h.cave == CaveButton::GridHistory) return "cave:HISTORY";
       if (h.cave == CaveButton::NoteBack) return "note:BACK";
       if (h.cave == CaveButton::NoteConfirm) return "note:CONFIRM";
       snprintf(name, sizeof(name), "cave:%s", kSelectNames[plateClimber(h.cave)]);
       return name;
-    case HeldPart::Summary:
-      return "summary";
     case HeldPart::Pet:
       return "pet";
     case HeldPart::Undo:
       return "undo";
-    case HeldPart::Back:
-      return "back";
-    case HeldPart::Again:
-      return "again";
-    case HeldPart::GradeCancel:
-      return "CANCEL";
-    case HeldPart::Same:
-      return "same";
     case HeldPart::None:
       break;
   }
@@ -194,25 +183,14 @@ int loadCharacter() {
   return index;
 }
 
-void saveCharacter(int index) {
+bool saveCharacter(int index) {
   TracedPreferences prefs;
   if (!prefs.begin("climb-buddy", false)) {
-    return;
+    return false;
   }
-  prefs.putInt("character", index);
+  size_t wrote = prefs.putInt("character", index);
   prefs.end();
-}
-
-Summary currentSummary() {
-  const Session &session = pet.session;
-  Summary summary;
-  summary.attempts = session.attempts;
-  summary.sends = session.sends;
-  summary.warm = session.warm;
-  summary.train = session.train;
-  summary.endure = session.endure;
-  summary.rest = session.rest;
-  return summary;
+  return wrote == sizeof(int32_t);
 }
 
 StatsBoard currentStatsBoard() {
@@ -221,20 +199,12 @@ StatsBoard currentStatsBoard() {
   int together = p.growth.bornYmd != 0 && p.progress.ymd != 0 ? daysBetween(p.growth.bornYmd, p.progress.ymd) + 1 : 1;
   const Stats &s = p.stats;
   return {p.growth.stage, p.growth.loggedDays, together < 1 ? 1 : together, s.totalAttempts + s.totalSends, s.totalSends,
-          s.streak, s.bestStreak, s.weekGain, s.bestWeek, statsPage};
+          s.streak, s.bestStreak, s.weekGain, s.bestWeek, nav.statsPage};
 }
 
 void remember() {
-  savePet(pet, world);
-}
-
-void endSession() {
-  historyClose(history);
-  pet.session = {};
-  remember();
-  summaryConfirm = false;
-  overlay = kOverlayLog;
-  cancelRest();
+  pendingPet = !savePet(pet, world);
+  if (!pendingPet) nav.saveReason = "PROGRESS";
 }
 
 Pop popOver(const Actor &actor, int kind, int points, int scale) {
@@ -265,54 +235,83 @@ int popRise(uint32_t age) {
   return (int)(kPopRise * (1.0f - left * left * left));
 }
 
-void logAct(LogKind kind, int act, int scale) {
-  // The date may have turned since the last pull, and a log counts toward the new day.
-  int today = readRtc();
-  beginAct(characterIndex, act);
+void snapshotUndo(bool correction) {
   undoTo = pet;
   undoHistory = history;
   undoSaved = true;
   undoSince = millis();
-  int got = applyLog(pet, kind, today);
-  // Before the climb is stored. A send with no tries of this grade is a flash.
-  // A real grade strictly above the record for this discipline is a new best.
-  // A record of -1 means there is no best yet. historyAdd stores the hard
-  // grade, so both questions use the history from before that call.
-  bool rope = gradeRope != 0;
+  nav.corrected = correction;
+}
+
+void logAct(LogKind kind, int decision) {
+  bool training = overlay == kTraining || (overlay == kVisit && nav.visitBack == kTraining);
+  bool circuitClimb = training && (kind == LogKind::Send || kind == LogKind::Attempt);
+  // The date may have turned since the last pull, and a log counts toward the new day.
+  int today = readRtc();
+  int n = openEntries(history);
+  if (n && n < 255 && today && decision == NoKey) {
+    int lastDay = n > history.journal.first ? history.activityDates[n-1] : history.sessions[history.open].start;
+    if (lastDay != daysSince2020(today)) {
+      nav.visitBack = overlay;
+      nav.proposed = kind;
+      overlay = kVisit;
+      return;
+    }
+  }
+  overlay = kOverlayNone;
+  int act = kind == LogKind::Send ? kActClimb : kind == LogKind::Attempt ? kActTry :
+            kind == LogKind::Rest ? kActRest : kActBoost;
+  beginAct(characterIndex, act);
+  snapshotUndo(false);
+  nav.autoSplit = openEntries(history) >= 255;
+  if (nav.autoSplit || decision == NewSessionKey) {
+    historyClose(history);
+    pet.session = {};
+  }
+  uint8_t item = kind == LogKind::Attempt || kind == LogKind::Send
+    ? packClimb(kind == LogKind::Send, gradeRope, pendingGrade)
+    : 40 + (int)kind - (int)LogKind::WarmUp;
   bool flash = kind == LogKind::Send && pendingGrade != kGradeSkip &&
-               historySameTries(history, rope, pendingGrade) == 0;
-  bool best = kind == LogKind::Send && beatsPersonalBest(history, rope, pendingGrade);
-  if (kind == LogKind::Attempt || kind == LogKind::Send) {
-    historyAdd(history, kind == LogKind::Send, rope, pendingGrade, pet.progress.ymd);
+               historySameTries(history,gradeRope,pendingGrade) == 0;
+  bool best = kind == LogKind::Send && beatsPersonalBest(history,gradeRope,pendingGrade);
+  historyAdd(history, pet, item);
+  if (training && kind == LogKind::Training && workout.page == WorkoutPage::Done) {
+    int entry = openEntries(history)-1;
+    history.workouts.add(workout.result(history.activityDates[entry],clockHour*60+clockMinute,entry));
   }
-  // A reward of 0, such as a rest, earns nothing, so it does not float MAX.
-  // A flash still earns its points and says FLASH, even when it is also a
-  // new best. Any other new best says PB. The points still apply. A capped
-  // send, flash or new best, says MAX.
-  if (flash && got > 0) {
-    startPop(kPopFlash, got, scale);
-  } else if (best && got > 0) {
-    startPop(kPopBest, got, scale);
-  } else if (got > 0) {
-    startPop(kPopPoints, got, scale);
-  } else if (logGain(kind) > 0) {
-    startPop(kPopMax, got, scale);
-  } else {
-    popStart = {};
-  }
+  int got = applyLog(pet, kind, today);
+  if (got > 0) startPop(flash ? kPopFlash : best ? kPopBest : kPopPoints, got, kind == LogKind::Send ? 2 : 1);
+  else if (logGain(kind)) startPop(kPopMax,0,1);
+  else popStart = {};
+  if (kind == LogKind::Attempt && !circuitClimb) armRest(millis());
+  else if (kind == LogKind::Send || nav.autoSplit || decision == NewSessionKey) cancelRest();
   startLevelUp(undoTo.growth.stage, pet.growth.stage, millis(), characterIndex, act);
+  nav.saveReason = entryNames[(int)kind];
+  traceLog(nav.saveReason);
+  if (circuitClimb) {
+    workout.record(kind == LogKind::Send, millis());
+    trainingCue = workout.page != WorkoutPage::Work;
+    overlay = kTraining;
+  }
+  remember();
 }
 
 void undo() {
+  cancelRest();
   pet = undoTo;
   history = undoHistory;
   undoLevelUp(pet.growth.stage);
-  undoSaved = false;
+  if (nav.corrected && (overlay == kEntries || overlay == kOverlaySummary)) {
+    overlay = kEntries;
+    nav.filter = -1;
+    nav.entriesPage = (openEntries(history) - 1 - nav.entry) / 3;
+  }
+  closeUndo();
   cancelAction();
+  nav.saveReason = "UNDO";
   traceLine("undo happy=%d", pet.happiness);
   remember();
   startPop(kPopUndone, 0, 1);
-  cancelRest();
 }
 
 void petClimber() {
@@ -321,127 +320,363 @@ void petClimber() {
   traceLine("pet");
 }
 
-void logAttempt() {
-  logAct(LogKind::Attempt, kActTry, 1);
-  traceLog("ATTEMPT");
-  remember();
-  armRest(millis());
-}
-
-void logSend() {
-  logAct(LogKind::Send, kActClimb, 2);
-  traceLog("SEND");
-  remember();
-  cancelRest();
-}
-
 void openGrade(bool send) {
   gradeSend = send;
-  gradeRope = history.rope ? 1 : 0;
+  nav.gradeOpened = millis();
+  nav.guardRepeat = send && overlay == kOverlayNone;
+  nav.editing = overlay == kEdit;
+  gradeRope = nav.editing ? climbIsRope(openItem(nav.entry)) : history.rope;
+  int last = nav.editing ? climbIndex(openItem(nav.entry)) : lastGrade(gradeRope);
+  nav.page = last >= gradeCount(gradeRope) ? 0 : last / gradesPerPage(gradeRope);
   overlay = kOverlayGrade;
-  dragScroll = false;
-  int last = gradeRope ? history.lastRope : history.lastBoulder;
-  gradeScroll = gradeScrollFor(gradeRope != 0, last == kGradeUnset ? -1 : last);
+}
+
+void revise(int replacement) {
+  readRtc();
+  snapshotUndo(true);
+  if (reviseEntry(history, pet, nav.entry, replacement)) {
+    endLevelUp();
+    cancelAction();
+    nav.saveReason = replacement < 0 ? "DELETION" : "EDIT";
+    remember();
+  }
+  nav.filter = -1;
+  nav.editing = false;
+  nav.entriesPage = std::max(0,openEntries(history)-1-nav.entry)/3;
+  overlay = openEntries(history) ? kEntries : kOverlaySummary;
 }
 
 void commitGrade(int index) {
+  if (nav.editing) {
+    revise(packClimb(gradeSend, gradeRope, index));
+    return;
+  }
   pendingGrade = index;
-  bool send = gradeSend;
-  overlay = kOverlayNone;
-  dragScroll = false;
-  if (send) {
-    logSend();
-  } else {
-    logAttempt();
+  logAct(gradeSend ? LogKind::Send : LogKind::Attempt, NoKey);
+}
+
+void changePage(int direction) {
+  int &page = overlay == kEntries ? nav.entriesPage : overlay == kOverlayHistory ? nav.historyPage : nav.page;
+  page = std::max(0, std::min(page + direction, listPages()-1));
+}
+
+void backFromMenu() {
+  switch (overlay) {
+    case kVisit: overlay = nav.visitBack; break;
+    case kChangeActivity: overlay = kEdit; break;
+    case kOverlayLog: overlay = kOverlayNone; break;
+    case kOverlayGrade: overlay = nav.editing ? kEntries : kOverlayNone; nav.editing = false; break;
+    case kOverlayClock: cancelClock(); break;
+    case kMoveDates: overlay = kOverlayClock; break;
+    case kLimits: overlay = kOverlayHistory; break;
+    case kActivities: overlay = nav.restHint ? kOverlayNone : kOverlayLog; break;
+    case kMore: case kOverlayStats: overlay = kOverlayLog; break;
+    case kSettings: case kHelp: overlay = kMore; break;
+    case kOverlaySummary: overlay = nav.sessionBack; break;
+    case kEndSession: overlay = kOverlaySummary; break;
+    case kEntries:
+      overlay = nav.entriesBack;
+      if (overlay == kOverlayDetail) {
+        breakdown.fill(history.sessions[detailSession]);
+        nav.page = std::min(nav.detailPage, listPages()-1);
+      }
+      break;
+    case kEdit: overlay = kEntries; break;
+    case kRemove: overlay = kEdit; break;
+    case kOverlayDetail:
+      if (nav.finding) {
+        nav.finding = false;
+        nav.filter = -1;
+        nav.entriesBack = kOverlaySummary;
+        nav.entriesPage = std::min(nav.findPage, pageCount(openEntries(history),3)-1);
+        overlay = kEntries;
+      } else overlay = kOverlayHistory;
+      break;
+    case kOverlayHistory:
+      if (nav.reviewing) {
+        nav = beforeReview;
+        detailSession = beforeReviewDetail;
+        if (detailSession >= 0 && detailSession < history.count) breakdown.fill(history.sessions[detailSession]);
+        overlay = kSaveError;
+      } else overlay = nav.historyBack;
+      break;
   }
 }
 
-int scrollMaxNow() {
-  if (overlay == kOverlayLog) {
-    return kLogScrollMax;
-  }
-  if (overlay == kOverlayGrade) {
-    return gradeScrollMax(gradeRope != 0);
-  }
-  if (overlay == kOverlayHistory) {
-    return historyScrollMax(historyRows(history));
-  }
+void openEntriesList(int filter) {
+  nav.entriesBack = overlay;
   if (overlay == kOverlayDetail) {
-    return detailScrollMax(detailTotal);
-  }
-  return 0;
+    if (!nav.finding) nav.sessionBack = kOverlayLog;
+    nav.detailPage = nav.page;
+  } else nav.finding = false;
+  nav.filter = filter;
+  nav.entriesPage = 0;
+  overlay = kEntries;
 }
 
-int &scrollNow() {
-  if (overlay == kOverlayGrade) {
-    return gradeScroll;
-  }
-  if (overlay == kOverlayHistory) {
-    return historyScroll;
-  }
-  if (overlay == kOverlayDetail) {
-    return detailScroll;
-  }
-  return logScroll;
+bool rememberPreset() {
+  if (!memcmp(&savedPreset,static_cast<const WorkoutPreset *>(&workout),sizeof(savedPreset))) return true;
+  pendingPreset = !saveWorkoutPreset(workout);
+  if (pendingPreset) nav.saveReason = "WORKOUT PRESET";
+  else savedPreset = workout;
+  return !pendingPreset;
 }
 
-bool scrollableOverlay(int which) {
-  return which == kOverlayLog || which == kOverlayGrade || which == kOverlayHistory || which == kOverlayDetail;
+void trainingAction(int key, uint32_t now) {
+  Workout &w = workout;
+  if ((w.page == WorkoutPage::Setup || w.page == WorkoutPage::Sets) &&
+      (key == StartKey || key == HomeKey || key == BackKey) && !rememberPreset()) return;
+  if (w.page == WorkoutPage::Records && key >= RowKey && key < GradeKey) {
+    nav.workoutRow = nav.page*3+key-RowKey;
+    w.page = WorkoutPage::Detail;
+    return;
+  }
+  if (key >= RepeatersKey && key <= ArcKey) {
+    w.protocol = (Protocol)(key-RepeatersKey);
+    w.page = WorkoutPage::Setup;
+    return;
+  }
+  switch (key) {
+    case BackKey:
+      if (w.page == WorkoutPage::Choose) overlay = kActivities;
+      else if (w.page == WorkoutPage::Detail) w.page = WorkoutPage::Records;
+      else if (w.page == WorkoutPage::Sets) w.page = WorkoutPage::Setup;
+      else w.page = WorkoutPage::Choose;
+      break;
+    case WorkoutLogKey: nav.page = 0; w.page = WorkoutPage::Records; break;
+    case UsePlanKey: w.usePlan(history.workouts.rows[nav.workoutRow]); break;
+    case PrevKey: changePage(nav.page ? -1 : listPages()-1); break;
+    case NextKey: changePage(nav.page+1 == listPages() ? -nav.page : 1); break;
+    case VibrateKey: w.vibrate = !w.vibrate; break;
+    case SetsKey: w.page = WorkoutPage::Sets; break;
+    case FewerKey: if (w.sets>1) --w.sets; break;
+    case MoreSetsKey: if (w.sets<10) ++w.sets; break;
+    case LessRecoveryKey: if (w.recovery>30) w.recovery-=30; break;
+    case MoreRecoveryKey: if (w.recovery<600) w.recovery+=30; break;
+    case HomeKey: overlay = kOverlayNone; break;
+    case ShorterKey: w.adjust(-1); break;
+    case LongerKey: w.adjust(1); break;
+    case StartKey: cancelRest(); w.begin(millis()); break;
+    case PauseKey: w.togglePause(now); break;
+    case StopWorkoutKey:
+      w.paused = false;
+      w.page = WorkoutPage::Choose;
+      break;
+    case SkipRestKey: w.phase(WorkoutPage::Work,0,now); trainingCue = true; break;
+    case QuickLogKey: case LogWorkoutKey: logAct(LogKind::Training,NoKey); break;
+    case AttemptKey: case SendKey:
+      gradeRope = false;
+      pendingGrade = kGradeSkip;
+      logAct(key == SendKey ? LogKind::Send : LogKind::Attempt,NoKey);
+      break;
+    case UndoKey:
+      readRtc();
+      if (w.climbs && undoOpen(millis())) {
+        undo();
+        w.undoClimb(now);
+      }
+      break;
+  }
 }
 
-void clampScroll() {
-  int &scroll = scrollNow();
-  int limit = scrollMaxNow();
-  if (scroll < 0) {
-    scroll = 0;
-  }
-  if (scroll > limit) {
-    scroll = limit;
-  }
-}
-
-void logTile(LogTile tile) {
-  if (tile == LogTile::WarmUp) {
-    logAct(LogKind::WarmUp, kActBoost, 1);
-  } else if (tile == LogTile::Training) {
-    logAct(LogKind::Training, kActBoost, 1);
-    traceLog(logTileLabel(tile));
-    remember();
-    overlay = kOverlayHang;
-    armHang(millis());
-    return;
-  } else if (tile == LogTile::Endurance) {
-    logAct(LogKind::Endurance, kActBoost, 1);
-  } else if (tile == LogTile::Rest) {
-    logAct(LogKind::Rest, kActRest, 1);
-  } else if (tile == LogTile::Session) {
-    summaryConfirm = false;
-    overlay = kOverlaySummary;
-    return;
-  } else if (tile == LogTile::Climber) {
-    openCave();
-    return;
-  } else if (tile == LogTile::Clock) {
-    openClock();
-    return;
-  } else if (tile == LogTile::Stats) {
-    statsPage = 0;
-    overlay = kOverlayStats;
-    return;
-  } else if (tile == LogTile::Play) {
-    overlay = kOverlayGame;
-    startGame(game, millis());
-    return;
-  } else if (tile == LogTile::History) {
-    overlay = kOverlayHistory;
-    historyScroll = 0;
-    return;
-  } else {
+void menuAction(int key) {
+  if (restOverlay(overlay)) {
+    restAction(key,millis());
     return;
   }
-  traceLog(logTileLabel(tile));
-  remember();
-  overlay = kOverlayNone;
+  if (overlay == kTraining) {
+    trainingAction(key,millis());
+    return;
+  }
+  if (key >= GradeKey) {
+    commitGrade(nav.page*gradesPerPage(gradeRope)+key-GradeKey);
+  } else if (key >= RowKey) {
+    int row = listPage()*3+key-RowKey;
+    if (overlay == kEntries) {
+      nav.entry = entryAtRow(row);
+      overlay = kEdit;
+    } else {
+      if (overlay == kOverlayDetail) {
+        openEntriesList(breakdown.items[row]);
+        return;
+      }
+      nav.finding = false;
+      detailSession = historySessionAt(history,row);
+      if (detailSession < 0) return;
+      breakdown.fill(history.sessions[detailSession]);
+      nav.page = 0;
+      overlay = kOverlayDetail;
+    }
+  } else if (key >= ActivityKey) {
+    int index = key-ActivityKey;
+    LogKind kind = (LogKind)((int)LogKind::WarmUp+index);
+    if (overlay == kChangeActivity) revise(40 + index);
+    else if (kind == LogKind::Training) {
+      workout.page = WorkoutPage::Choose;
+      overlay = kTraining;
+    }
+    else logAct(kind, NoKey);
+  } else if (key >= OptionKey) {
+    bool *values[] = {&options.retry,&options.reminder,&options.sound};
+    bool &flag = *values[key-OptionKey];
+    nav.previousOptions = options;
+    flag = !flag;
+    pendingOptions = !saveOptions();
+    if (pendingOptions) nav.saveReason = key == OptionKey ? "REPEAT ATTEMPT" : key == OptionKey+1 ? "7 PM REMINDER" : "SOUND";
+  } else if (key >= FieldKey) {
+    nav.field = (ClockField)(key-FieldKey);
+  } else switch (key) {
+    case HomeKey:
+      if (overlay == kOverlayClock) cancelClock();
+      nav.editing = false;
+      overlay = kOverlayNone;
+      break;
+    case BackKey: backFromMenu(); break;
+    case MoreKey: overlay = kMore; break;
+    case SettingsKey: overlay = kSettings; break;
+    case HelpKey: nav.tip = 0; overlay = kHelp; break;
+    case ClimberKey: openCave(); break;
+    case StatsKey: nav.statsPage = 0; overlay = kOverlayStats; break;
+    case StatsPageKey: nav.statsPage ^= 1; break;
+    case ExportKey: exportToSerial(history); break;
+    case PlaceKey:
+      if (historyFlipOutdoor(history)) {
+        closeUndo();
+        nav.saveReason = "LOCATION";
+        remember();
+      }
+      break;
+    case ClockKey: openClock(); break;
+    case SaveKey:
+      if (openEntries(history) > history.journal.first &&
+          packYmd(clockYear, clockMonth, clockDay) != todayYmd())
+        overlay = kMoveDates;
+      else saveClock(true);
+      break;
+    case MoveKey: saveClock(true); break;
+    case KeepDatesKey: saveClock(false); break;
+    case ContinueKey: case NewSessionKey: logAct(nav.proposed, key); break;
+    case ReviewKey:
+      beforeReview = nav;
+      beforeReviewDetail = detailSession;
+      nav.reviewing = true;
+      nav.historyPage = 0;
+      overlay = kOverlayHistory;
+      break;
+    case RollbackKey:
+      options = nav.previousOptions;
+      pendingOptions = false;
+      nav.saveReason = "PROGRESS";
+      if (!savePending()) overlay = nav.errorBack;
+      break;
+    case RetrySaveKey:
+      if (pendingPreset) rememberPreset();
+      if (pendingPet) remember();
+      if (pendingOptions) pendingOptions = !saveOptions();
+      if (pendingCharacter) pendingCharacter = !saveCharacter(characterIndex);
+      if (!savePending()) {
+        nav.saveReason = "PROGRESS";
+        overlay = nav.errorBack;
+        if (pendingClock) {
+          pendingClock = false;
+          writeClock();
+        }
+      }
+      break;
+    case LimitsKey: overlay = kLimits; break;
+    case UndoKey:
+      readRtc();
+      if (nav.corrected && undoOpen(millis())) undo();
+      break;
+    case ReopenKey:
+      if (reopenLatest(history,pet,detailSession)) {
+        closeUndo();
+        updateActivityRange(history);
+        nav.saveReason = "REOPEN SESSION";
+        remember();
+        if (nav.historyBack == kOverlaySummary) nav.historyBack = kOverlayLog;
+        nav.sessionBack = kOverlayHistory;
+        overlay = kOverlaySummary;
+      }
+      break;
+    case RestModeKey:
+      restBack = overlay;
+      restMode.page = RestPage::Setup;
+      overlay = kRestMode;
+      break;
+    case RestHintKey: case ActivitiesKey:
+      nav.restHint = key == RestHintKey;
+      overlay = kActivities;
+      break;
+    case HistoryKey:
+      if (overlay != kOverlayDetail) {
+        if (overlay != kOverlaySummary || nav.sessionBack != kOverlayHistory)
+          nav.historyBack = overlay;
+        nav.historyPage = 0;
+      }
+      overlay = kOverlayHistory;
+      break;
+    case SessionKey:
+      if (overlay != kEntries && overlay != kEdit)
+        nav.sessionBack = overlay == kOverlayHistory ? kOverlayLog : overlay;
+      overlay = kOverlaySummary;
+      break;
+    case EndKey: overlay = kEndSession; break;
+    case FinishKey:
+      cancelRest();
+      closeUndo();
+      historyClose(history);
+      pet.session = {};
+      nav.saveReason = "END SESSION";
+      remember();
+      overlay = kOverlayNone;
+      break;
+    case EntriesKey: openEntriesList(-1); break;
+    case ClearFilterKey: nav.filter = -1; nav.entriesPage = 0; break;
+    case FindKey:
+      nav.finding = nav.entriesBack == kOverlaySummary || nav.finding;
+      nav.findPage = nav.entriesPage;
+      detailSession = history.open;
+      breakdown.fill(history.sessions[detailSession]);
+      nav.page = 0;
+      overlay = kOverlayDetail;
+      break;
+    case EditKey:
+      if (isActivity(openItem(nav.entry))) overlay = kChangeActivity;
+      else openGrade(climbIsSend(openItem(nav.entry)));
+      break;
+    case RemoveKey: overlay = kRemove; break;
+    case DeleteKey: revise(-1); break;
+    case PrevKey: changePage(listPage() ? -1 : listPages()-1); break;
+    case NextKey:
+      if (overlay == kHelp) nav.tip = (nav.tip+1)%4;
+      else changePage(listPage()+1 == listPages() ? -listPage() : 1);
+      break;
+    case AttemptKey: case SendKey: gradeSend = key == SendKey; break;
+    case BoulderKey: case RopeKey: {
+      gradeRope = key == RopeKey;
+      int last = lastGrade(gradeRope);
+      nav.page = last == kGradeUnset ? 0 : last/gradesPerPage(gradeRope);
+      break;
+    }
+    case KeepGradeKey:
+      if (nav.editing) {
+        uint8_t item = openItem(nav.entry);
+        gradeRope = climbIsRope(item);
+        commitGrade(climbIndex(item));
+      } else commitGrade(lastGrade(gradeRope));
+      break;
+    case UngradedKey: commitGrade(kGradeSkip); break;
+    case RetryKey: {
+      int index = retryIndex();
+      if (index < 0) break;
+      int v = history.climbs[index];
+      gradeRope = climbIsRope(v);
+      pendingGrade = climbIndex(v);
+      logAct(LogKind::Attempt, NoKey);
+      break;
+    }
+  }
 }
 
 void clampClockDay() {
@@ -519,12 +754,13 @@ void readRtcIntoClock() {
 }
 
 void openClock() {
+  nav.field = ClockField::Hour;
   readRtcIntoClock();
   snapshotClock();
   overlay = kOverlayClock;
 }
 
-void saveClock() {
+void saveClock(bool moveDates) {
   clampClockDay();
   // Setting the clock relabels the current day. Only real days passing decay.
   // A power cut between the RTC write and the save must not leave the saved
@@ -535,35 +771,61 @@ void saveClock() {
   // behind a day between the two.
   int day = packYmd(clockYear, clockMonth, clockDay);
   int today = todayYmd();
+  if (day != today) {
+    closeUndo();
+    // Relabel the saved day without adding decay on a later correction.
+    if (openEntries(history) > history.journal.first) {
+      int delta = daysBetween(pet.progress.ymd,day);
+      Journal &j = history.journal;
+      auto shifted = [delta](int old) { return std::max(0, old+delta); };
+      relabel(j.initial,ymdSince2020(shifted(daysSince2020(j.initial.progress.ymd))));
+      for (int i=j.first; i<openEntries(history); ++i) {
+        j.dates[i] = shifted(j.dates[i]);
+        if (moveDates) history.activityDates[i] = shifted(history.activityDates[i]);
+      }
+      updateActivityRange(history);
+    }
+  }
   if (pet.progress.ymd != 0 && pet.progress.ymd < today) {
     relabel(pet, today);
     remember();
   }
-  bool forward = day >= today;
-  if (forward) {
+  if (day >= today) {
     relabel(pet, day);
     remember();
+    if (pendingPet) {
+      nav.saveReason = "CLOCK CHANGE";
+      pendingClock = true;
+      return;
+    }
   }
+  writeClock();
+}
+
+void writeClock() {
+  int day = packYmd(clockYear, clockMonth, clockDay);
+  bool forward = day >= todayYmd();
   m5::rtc_date_t date(clockYear, clockMonth, clockDay, -1);
   m5::rtc_time_t time(clockHour, clockMinute, 0);
   M5.Rtc.setDateTime(&date, &time);
   traceLine("clock set=%04d-%02d-%02dT%02d:%02d", clockYear, clockMonth, clockDay, clockHour, clockMinute);
   if (!forward) {
     relabel(pet, day);
+    nav.saveReason = "CLOCK CHANGE";
     remember();
   }
+  overlay = needClock ? kOverlayNone : kMore;
   needClock = false;
-  overlay = kOverlayNone;
 }
 
 void cancelClock() {
   restoreClock();
-  overlay = kOverlayNone;
+  overlay = kMore;
 }
 
 void applyClock(ClockControl control) {
   if (control == ClockControl::Save) {
-    saveClock();
+    saveClock(true);
     return;
   }
   if (control == ClockControl::Cancel) {
@@ -593,7 +855,6 @@ int readRtc() {
     // The undo snapshot belongs to the old day.
     closeUndo();
     rollToToday(pet, today);
-    historyNoteDay(history, today);
     remember();
   }
   return today;
@@ -620,83 +881,38 @@ Held heldAt(int x, int y) {
   Held h = {};
   if (screen == Screen::CaveNote) {
     h.part = HeldPart::Cave;
-    h.cave = noteButtonAt(x, y);
+    h.cave = caveFooterAt(x, y, true);
   } else if (screen == Screen::CaveGrid) {
     h.part = HeldPart::Cave;
-    h.cave = selectCanReturn && selectBackAt(x, y) ? CaveButton::GridBack : plateAt(x, y);
-  } else if (overlay == kOverlaySummary) {
-    if (inRect(chipTouchRect(backChipRect()), x, y)) {
-      h.part = HeldPart::Back;
-    } else if (statsPress && history.open < history.count && inRect(chipTouchRect(summaryPlaceRect()), x, y)) {
-      // The down edge only. A later look at a finger still held does not flip again.
-      if (historyFlipOutdoor(history)) {
-        remember();
-      }
-    } else if (inRect(summaryEndHit(), x, y)) {
-      h.part = HeldPart::Summary;
-    }
-  } else if (overlay == kOverlayClock) {
-    h.part = HeldPart::Clock;
-    h.clock = clockControlAt(x, y);
-    // A clock that was never set cannot be skipped, or a made-up date stays on the status bar.
-    if (needClock && h.clock == ClockControl::Cancel) {
-      h.clock = ClockControl::None;
-    }
-  } else if (overlay == kOverlayStats || overlay == kOverlayGame) {
-    if (inRect(chipTouchRect(backChipRect()), x, y)) {
-      h.part = HeldPart::Back;
-    } else if (overlay == kOverlayGame && game.over && inRect(chipTouchRect(againChipRect()), x, y)) {
-      h.part = HeldPart::Again;
-    } else if (statsPress && overlay == kOverlayStats && inRect(statsPyramidRect(), x, y)) {
-      statsPage ^= 1;
+    h.cave = selectCanReturn && y >= 193 ? caveFooterAt(x, y, false) : plateAt(x, y);
+  } else if (overlay != kOverlayNone) {
+    ControlList buttons;
+    menuControls(buttons);
+    h.index = buttons.at(x,y);
+    if (h.index == MinusKey || h.index == PlusKey) {
+      h.part = HeldPart::Clock;
+      const auto &step = kClockSteppers[(int)nav.field];
+      h.clock = h.index == MinusKey ? step.minus : step.plus;
+    } else if (h.index) {
+      h.part = HeldPart::Menu;
     }
   } else if (y >= kButtonY) {
-    BarButton button = buttonAt(x);
-    if (overlay == kOverlayGrade && button == BarButton::Attempt) {
-      h.part = HeldPart::GradeCancel;
-    } else if (overlay == kOverlayGrade && button == BarButton::Log) {
-      h.part = HeldPart::Grade;
-      h.index = kGradeSkip;
-    } else if (overlay == kOverlayNone ||
-               ((overlay == kOverlayLog || overlay == kOverlayHistory) && button == BarButton::Log)) {
-      h.part = HeldPart::Bar;
-      h.bar = button;
-    }
-  } else if (overlay == kOverlayLog) {
-    h.part = HeldPart::Log;
-    h.tile = logTileAt(x, y, logScroll);
-  } else if (overlay == kOverlayGrade) {
-    if (inRect(gradeToggleHit(false), x, y)) {
-      h.part = HeldPart::GradeMode;
-      h.index = 0;
-    } else if (inRect(gradeToggleHit(true), x, y)) {
-      h.part = HeldPart::GradeMode;
-      h.index = 1;
-    } else {
-      int grade = gradeAt(x, y, gradeRope != 0, gradeScroll);
-      if (grade >= 0) {
-        h.part = HeldPart::Grade;
-        h.index = grade;
-      }
-    }
-  } else if (overlay == kOverlayHistory) {
-    if (inRect(chipTouchRect(backChipRect()), x, y)) {
-      h.part = HeldPart::Back;
-    } else {
-      int row = historyRowAt(x, y, historyRows(history), historyScroll);
-      if (row >= 0) {
-        h.part = HeldPart::HistoryRow;
-        h.index = row;
-      }
-    }
-  } else if (overlay == kOverlayDetail || overlay == kOverlayHang) {
-    if (inRect(chipTouchRect(backChipRect()), x, y)) {
-      h.part = HeldPart::Back;
-    }
-  } else if (sameProblemIndex(history) >= 0 && inRect(kSameRect, x, y)) {
-    h.part = HeldPart::Same;
+    h.part = HeldPart::Bar;
+    h.bar = buttonAt(x);
+  } else if (shown.play.shortcuts.rest && inRect(kRestShortcut,x,y)) {
+    h.part = HeldPart::Menu;
+    h.index = RestModeKey;
+  } else if (shown.play.shortcuts.retry && inRect(kRetryShortcut,x,y)) {
+    h.part = HeldPart::Menu;
+    h.index = RetryKey;
+  } else if (shown.play.shortcuts.session && inRect(kSessionShortcut,x,y)) {
+    h.part = HeldPart::Menu;
+    h.index = SessionKey;
   } else if (undoOpen(millis()) && inRect(kUndoRect, x, y)) {
     h.part = HeldPart::Undo;
+  } else if (shown.play.bubble.on && inRect(restTarget(shown.play.bubble),x,y)) {
+    h.part = HeldPart::Menu;
+    h.index = RestHintKey;
   } else if (inRect(petRect(shown.play.actor), x, y)) {
     h.part = HeldPart::Pet;
   }
@@ -708,70 +924,31 @@ void release(const Held &h) {
     if (h.bar == BarButton::Attempt) {
       openGrade(false);
     } else if (h.bar == BarButton::Log) {
-      if (overlay == kOverlayHistory) {
-        exportToSerial(history);
-      } else if (overlay == kOverlayLog) {
-        overlay = kOverlayNone;
-      } else {
-        overlay = kOverlayLog;
-        logScroll = 0;
-      }
+      overlay = kOverlayLog;
     } else {
       openGrade(true);
     }
-  } else if (h.part == HeldPart::GradeCancel) {
-    overlay = kOverlayNone;
-    dragScroll = false;
-  } else if (h.part == HeldPart::Grade) {
-    commitGrade(h.index);
-  } else if (h.part == HeldPart::GradeMode) {
-    gradeRope = h.index ? 1 : 0;
-    int last = gradeRope ? history.lastRope : history.lastBoulder;
-    gradeScroll = gradeScrollFor(gradeRope != 0, last == kGradeUnset ? -1 : last);
-  } else if (h.part == HeldPart::HistoryRow) {
-    detailSession = historySessionAt(history, h.index);
-    detailScroll = 0;
-    detailTotal = 0;
-    overlay = kOverlayDetail;
+  } else if (h.part == HeldPart::Menu) {
+    menuAction(h.index);
   } else if (h.part == HeldPart::Pet) {
     petClimber();
-  } else if (h.part == HeldPart::Summary) {
-    if (summaryConfirm) {
-      endSession();
-    } else {
-      summaryConfirm = true;
-    }
   } else if (h.part == HeldPart::Clock) {
     applyClock(h.clock);
-  } else if (h.part == HeldPart::Log) {
-    logTile(h.tile);
-  } else if (h.part == HeldPart::Back) {
-    summaryConfirm = false;
-    if (overlay == kOverlayHang) {
-      overlay = kOverlayNone;
-      cancelHang();
-    } else {
-      overlay = overlay == kOverlayDetail ? kOverlayHistory : kOverlayLog;
-    }
-  } else if (h.part == HeldPart::Again) {
-    startGame(game, millis());
   } else if (h.part == HeldPart::Undo) {
     // A date that turned since the last pull closes the undo first.
     readRtc();
     if (undoOpen(millis())) {
       undo();
     }
-  } else if (h.part == HeldPart::Same) {
-    int index = sameProblemIndex(history);
-    if (index >= 0) {
-      gradeRope = history.rope ? 1 : 0;
-      pendingGrade = index;
-      logAttempt();
-    }
   } else if (h.cave == CaveButton::NoteBack) {
+    pickIndex = characterIndex;
     screen = Screen::CaveGrid;
   } else if (h.cave == CaveButton::NoteConfirm) {
     confirmSelect();
+  } else if (h.cave == CaveButton::GridHome || h.cave == CaveButton::GridHistory) {
+    leaveSelect();
+    if (h.cave == CaveButton::GridHome) overlay = kOverlayNone;
+    else menuAction(HistoryKey);
   } else if (h.cave == CaveButton::GridBack) {
     leaveSelect();
   } else {
@@ -781,6 +958,7 @@ void release(const Held &h) {
 }
 
 void openCave() {
+  nav.caveBack = overlay;
   pickIndex = characterIndex;
   selectCanReturn = true;
   screen = Screen::CaveGrid;
@@ -791,7 +969,7 @@ void openCave() {
 
 void confirmSelect() {
   characterIndex = pickIndex;
-  saveCharacter(characterIndex);
+  pendingCharacter = !saveCharacter(characterIndex);
   screen = Screen::Play;
   cancelAction();
   // First boot still asks for the time. Changing climber goes straight back
@@ -805,7 +983,7 @@ void confirmSelect() {
 
 void leaveSelect() {
   screen = Screen::Play;
-  overlay = kOverlayNone;
+  overlay = nav.caveBack;
 }
 
 Scene buildScene(uint32_t now) {
@@ -842,64 +1020,73 @@ Scene buildScene(uint32_t now) {
     uint32_t left = kUndoMs - (now - undoSince);
     play.undo = {true, (int)((kUndoLineW * left + kUndoMs - 1) / kUndoMs), held.part == HeldPart::Undo};
   }
-  play.status = {pet.happiness, clockMonth, clockDay, clockHour, clockMinute};
-  BarButton pressed = held.part == HeldPart::Bar ? held.bar : BarButton::None;
-  if (held.part == HeldPart::Grade && held.index == kGradeSkip) {
-    pressed = BarButton::Log;
-  } else if (held.part == HeldPart::GradeCancel) {
-    pressed = BarButton::Attempt;
+  // Read the power controller at most once a second, never on every animation frame.
+  static uint32_t batteryAt = 0;
+  static int battery = -1;
+  if (!batteryAt || now-batteryAt >= 1000) {
+    batteryAt = now;
+    battery = M5.Power.getBatteryLevel();
   }
+  play.status = {pet.happiness, clockMonth, clockDay, clockHour, clockMinute, battery};
+  BarButton pressed = held.part == HeldPart::Bar ? held.bar : BarButton::None;
   play.buttons = {overlay, pressed};
   play.overlay.kind = overlay;
   When when = {clockYear, clockMonth, clockDay, clockHour, clockMinute};
-  if (overlay == kOverlayLog) {
-    play.overlay.log = {pet.progress.gained, held.part == HeldPart::Log ? held.tile : LogTile::None, logScroll, pet.progress.attempts, pet.progress.sends};
-  } else if (overlay == kOverlayGrade) {
-    int last = gradeRope ? history.lastRope : history.lastBoulder;
-    int down = -1;
-    if (held.part == HeldPart::Grade && held.index != kGradeSkip) {
-      down = held.index;
-    } else if (held.part == HeldPart::GradeMode) {
-      down = held.index ? -3 : -2;
-    }
-    play.overlay.grade = {gradeSend, gradeRope != 0, gradeScroll, last == kGradeUnset ? -1 : (int)last, down};
-  } else if (overlay == kOverlayHistory) {
-    HistorySheet &hs = play.overlay.history;
-    hs = {};
-    hs.rows = historyRows(history);
-    hs.scroll = historyScroll;
-    hs.down = held.part == HeldPart::HistoryRow ? held.index : (held.part == HeldPart::Back ? -2 : -1);
-    if (hs.rows > kHistVisible) {
-      snprintf(hs.page, sizeof(hs.page), "%d OF %d", kHistVisible, hs.rows);
-    }
-    int first = historyScroll / kHistRowPitch;
-    for (int i = 0; i < kHistSlots; i++) {
-      int session = historySessionAt(history, first + i);
-      if (session >= 0) {
-        fillHistoryRow(hs.lines[i], history, session);
+  play.revision = nav.revision;
+  if (overlay == kOverlayNone && !play.call.on) {
+    Shortcuts &a = play.shortcuts;
+    a.pressed = held.part == HeldPart::Menu ? held.index : NoKey;
+    a.receipt = play.undo.on && !nav.corrected && now - undoSince < 3000 && openEntries(history);
+    a.rest = play.undo.on && !nav.corrected && openEntries(history) &&
+             entryKind(openItem(openEntries(history)-1)) == LogKind::Attempt;
+    a.split = a.receipt && nav.autoSplit;
+    a.session = true;
+    a.entries = sessionCount();
+    a.attempts = pet.progress.attempts;
+    a.sends = pet.progress.sends;
+    a.week = weekClimbCount(history,pet.progress.ymd).count;
+    a.lastClimb = kGradeUnset;
+    if (a.attempts || a.sends) {
+      for (int i=history.climbCount-1; i>=0; --i) {
+        if (!isActivity(history.climbs[i])) {
+          a.lastClimb = history.climbs[i];
+          break;
+        }
       }
     }
-  } else if (overlay == kOverlayDetail) {
-    play.overlay.detail.backDown = held.part == HeldPart::Back;
-    play.overlay.detail.scroll = detailScroll;
-    fillDetail(play.overlay.detail, history, detailSession);
-  } else if (overlay == kOverlaySummary) {
-    bool outdoor = history.open < history.count && (history.sessions[history.open].mark & kHistOutdoor) != 0;
-    play.overlay.summary = {currentSummary(), pet.progress.gained, when, held.part == HeldPart::Summary, summaryConfirm, held.part == HeldPart::Back, outdoor};
+    a.startDay = openEntries(history) ? ymdSince2020(history.sessions[history.open].start) : 0;
+    if (play.levelUp.on) {
+      a.receipt = false;
+    } else if (a.receipt) {
+      a.item = openItem(openEntries(history)-1);
+      a.points = pet.happiness - undoTo.happiness;
+      a.energy = pet.energy.level - undoTo.energy.level;
+      play.energy.on = false;
+    }
+    if (options.retry) {
+      int index = retryIndex();
+      a.retry = index >= 0;
+      if (a.retry) {
+        a.retryItem = history.climbs[index];
+        a.previous = index < history.climbCount - openEntries(history);
+      }
+    }
+    // Keep the sleep marks clear of the two columns of shortcuts.
+    if (play.zzz.on && play.undo.on && play.zzz.x + 28 > kUndoRect.x) play.zzz.x = kUndoRect.x-32;
+    if (play.zzz.on && a.retry && play.zzz.x < 154) play.zzz.x = 158;
+    if (play.bubble.on && play.bubble.y < 128) {
+      if (a.rest || (a.retry && play.bubble.x < 154) || (play.undo.on && play.bubble.x + kBubbleW > 224))
+        play.bubble.y = 128;
+    }
+    if (a.rest && play.bubble.on)
+      play.bubble.x = std::min(play.bubble.x, kRestShortcut.x - kBubbleW - 8);
   } else if (overlay == kOverlayClock) {
     play.overlay.clock = {when, held.part == HeldPart::Clock ? held.clock : ClockControl::None, needClock};
   } else if (overlay == kOverlayStats) {
-    play.overlay.stats = {held.part == HeldPart::Back, currentStatsBoard()};
+    play.overlay.stats = {currentStatsBoard()};
   } else if (overlay == kOverlayGame) {
     play.overlay.game = gameSheet(game, characterIndex, now, play.gear);
-    play.overlay.game.backDown = held.part == HeldPart::Back;
-    play.overlay.game.againDown = held.part == HeldPart::Again;
-  } else if (overlay == kOverlayHang) {
-    play.overlay.hang = {hangShowingHang(), hangWholeSeconds(now), held.part == HeldPart::Back};
   }
-  formatTodayLine(play.todayLine, sizeof(play.todayLine), pet.progress.attempts, pet.progress.sends, history);
-  formatSameLabel(play.sameLabel, sizeof(play.sameLabel), history);
-  play.sameDown = play.sameLabel[0] && overlay == kOverlayNone && held.part == HeldPart::Same;
   return scene;
 }
 
@@ -918,12 +1105,15 @@ int tiltMg() {
 
 void paint(uint32_t now) {
   tracePaintStart();
-  if (screen == Screen::Play && overlay != kOverlayClock) {
+  if (screen == Screen::Play && !clockDraft() && !savePending()) {
     pullRtc(now);
   }
-  // A sheet closes undo. The hangboard is the sheet the training log opens,
-  // so that tap keeps the snapshot until it expires or another sheet opens.
-  if ((overlay != kOverlayNone && overlay != kOverlayHang) || screen != Screen::Play || now - undoSince >= kUndoMs) {
+  if (savePending() && overlay != kSaveError && !nav.reviewing) {
+    nav.errorBack = overlay;
+    overlay = kSaveError;
+    held = {};
+  }
+  if (now - undoSince >= kUndoMs) {
     closeUndo();
   }
   if (now - popAt >= kPopMs) {
@@ -931,7 +1121,9 @@ void paint(uint32_t now) {
   }
   expireLevelUp(now);
   if (screen == Screen::Play && overlay == kOverlayGame) {
+    bool wasOver = game.over;
     stepGame(game, now, tiltMg());
+    if (wasOver != game.over) ++nav.revision;
   }
   // Static: a Damage is 2 KB, and the ESP32 Arduino loop task has an 8 KB stack.
   static Damage damage;
@@ -1003,13 +1195,14 @@ bool fingerInUse(uint32_t now) {
 }
 
 bool roundInPlay() {
-  return screen == Screen::Play && overlay == kOverlayGame && !game.over;
+  return screen == Screen::Play && ((restOverlay(overlay) && restMode.running()) ||
+         (overlay == kTraining && workout.active() && !workout.paused));
 }
 
 // The hour the scene shows. While the clock sheet is open its hour is being
 // edited, so the scene keeps the hour from before it opened.
 int sceneHour() {
-  return overlay == kOverlayClock ? clockSnapHour : clockHour;
+  return clockDraft() ? clockSnapHour : clockHour;
 }
 
 bool nightScene() {
@@ -1093,12 +1286,6 @@ bool rtcClock(int &today, long &second) {
   return true;
 }
 
-// Seconds since 1970-01-01. Two readings are the wall time a sleep took.
-int64_t rtcUnix(const m5::rtc_datetime_t &dt) {
-  return (int64_t)daysFromCivil(dt.date.year, dt.date.month, dt.date.date) * 86400 + dt.time.hours * 3600 + dt.time.minutes * 60 +
-         dt.time.seconds;
-}
-
 // Rest counts as a log. The pet's day can be older than today, or later, and
 // the next clock read moves a later day onto today with its log.
 bool callOwed(int today) {
@@ -1108,10 +1295,17 @@ bool callOwed(int today) {
 
 // A sheet touched in the last minute holds the call until it closes. The
 // minute is the dimming's.
+bool draftOpen() {
+  return clockDraft() || overlay == kTraining || overlay == kOverlayGrade || overlay == kVisit ||
+         overlay == kChangeActivity || overlay == kRemove || overlay == kEndSession;
+}
+
 bool callDue(uint32_t now) {
-  if (screen != Screen::Play || presence == Presence::Calling) {
+  if (roundInPlay()) return false;
+  if (!options.reminder || savePending() || screen != Screen::Play || presence == Presence::Calling) {
     return false;
   }
+  if (draftOpen()) return false;
   if (overlay != kOverlayNone && now - touchedAt < kDimAfterMs) {
     return false;
   }
@@ -1131,7 +1325,7 @@ const long kTimerCapS = 3600;
 uint64_t callTimerUs() {
   int today;
   long second;
-  if (screen != Screen::Play || !rtcClock(today, second)) {
+  if (!options.reminder || savePending() || draftOpen() || screen != Screen::Play || !rtcClock(today, second)) {
     return M5.Power.sleep_no_timer;
   }
   bool owed = callOwed(today);
@@ -1145,24 +1339,89 @@ uint64_t callTimerUs() {
   return (uint64_t)(wait < kTimerCapS ? wait : kTimerCapS) * 1000000ULL;
 }
 
-// The evening call, a rest buzz, and the next hang edge all wake a sleeping
-// board. The sooner one wins. The rest timer's own deadline is unchanged.
-uint64_t sleepTimerUs(uint32_t now) {
-  uint64_t call = callTimerUs();
-  uint64_t rest = restSleepUs(now);
-  uint64_t hang = hangSleepUs(now);
-  uint64_t sooner = call < rest ? call : rest;
-  if (hang < sooner) {
-    sooner = hang;
-  }
-  return sooner;
-}
-
 void setBuzz(uint8_t level) {
   if (level != buzz) {
     buzz = level;
     M5.Power.setVibration(level);
   }
+}
+
+// Run independently of the game, input and frame rate. Only release the
+// vibration motor here if this timer took ownership of it.
+void stepRestMode(uint32_t now) {
+  static bool pulsing = false;
+  if (restOverlay(overlay) && restMode.running() && ((int32_t)(now-nextFrameAt) >= 0 ||
+                        now-restMode.startAt >= uint32_t(restMode.total)*1000)) {
+    RestPage before = restMode.page;
+    if (restMode.tick(now)) ++nav.revision;
+    if (before != restMode.page) {
+      // A finger on a game must lift before it can operate the new footer.
+      held = {};
+      ownerId = kNoOwner;
+      wakeTouchDown = fingerDown();
+      if (restMode.page == RestPage::Done) {
+        overlay = kRestMode;
+        touchedAt = nextFrameAt = now;
+        pulsing = true;
+      }
+    }
+  }
+  if (pulsing) {
+    uint32_t elapsed = now-restMode.phaseAt;
+    pulsing = overlay == kRestMode && restMode.page == RestPage::Done && elapsed < 600;
+    setBuzz(pulsing ? buzzAt(elapsed) : 0);
+  }
+}
+
+// Keep the tones short, and shut off the amplifier once its buffers drain.
+void stepTraining(uint32_t now) {
+  static bool sounding = false;
+  static uint32_t vibrationAt = 0;
+  static int vibrationMs = 0;
+  static uint32_t toneAt = 0;
+  static uint8_t previousVolume = 0;
+  if (vibrationMs) {
+    uint32_t elapsed = now-vibrationAt;
+    if (overlay != kTraining || workout.paused || elapsed >= uint32_t(vibrationMs)) {
+      vibrationMs = 0;
+      setBuzz(0);
+    } else if (vibrationMs == 600) setBuzz(buzzAt(elapsed));
+  }
+  if (sounding && now-toneAt >= 350) {
+    M5.Speaker.end();
+    M5.Speaker.setVolume(previousVolume);
+    sounding = false;
+  }
+  if (overlay != kTraining) return;
+  WorkoutPage before = workout.page;
+  bool manual = trainingCue;
+  trainingCue = false;
+  if (!workout.tick(now) && !manual) return;
+  ++nav.revision;
+  nextFrameAt = now;
+  bool transition = before != workout.page || manual;
+  if (transition && (workout.circuit() || workout.page == WorkoutPage::Done)) {
+    // Never release a held SKIP onto SEND or PAUSE onto a new footer.
+    held = {};
+    ownerId = kNoOwner;
+    touchedAt = now;
+  }
+  bool countIn = (before == WorkoutPage::Ready || before == WorkoutPage::Recovery ||
+    (before == WorkoutPage::Rest && workout.protocol == Protocol::Hangs)) && workout.seconds <= 3;
+  bool resting = workout.page == WorkoutPage::Rest || workout.page == WorkoutPage::Recovery;
+  if (transition && workout.vibrate) {
+    vibrationMs = workout.page == WorkoutPage::Done ? 600 : resting ? 240 : 100;
+    vibrationAt = now;
+    setBuzz(kBuzzLevel);
+  }
+  if (!options.sound || (!transition && !countIn)) return;
+  if (!sounding) previousVolume = M5.Speaker.getVolume();
+  M5.Speaker.setVolume(kCallVolume);
+  int hz = !transition ? 660 : workout.page == WorkoutPage::Done ? 1320 :
+           resting ? 440 : 990;
+  M5.Speaker.tone(hz,!transition ? 60 : workout.page == WorkoutPage::Done ? 240 : 140,0,true);
+  toneAt = now;
+  sounding = true;
 }
 
 void endTune() {
@@ -1177,7 +1436,7 @@ void stepCall(uint32_t now) {
     M5.Speaker.tone(kCallTune[callNote].hz, kCallTune[callNote].ms, 0, true);
     callNote++;
   }
-  if (callNote == kCallNotes && into >= kTuneMs && M5.Speaker.isRunning()) {
+  if (options.sound && callNote == kCallNotes && into >= kTuneMs && M5.Speaker.isRunning()) {
     endTune();
   }
   setBuzz(buzzAt(into));
@@ -1186,11 +1445,9 @@ void stepCall(uint32_t now) {
 // A call closes whatever sheet was left open and lights the screen. Its
 // start and its end change the scene, so each makes a frame due at once.
 void startCall(uint32_t now) {
-  if (overlay == kOverlayClock) {
-    cancelClock();
-  } else {
-    overlay = kOverlayNone;
-  }
+  if (clockDraft()) restoreClock();
+  overlay = kOverlayNone;
+  nav.editing = false;
   cancelAction();
   world.lastCallYmd = readRtc();
   remember();
@@ -1199,9 +1456,12 @@ void startCall(uint32_t now) {
   presence = Presence::Calling;
   callAt = now;
   touchedAt = now;
-  callNote = 0;
-  volumeBefore = M5.Speaker.getVolume();
-  M5.Speaker.setVolume(kCallVolume);
+  // Silent reminders only animate and vibrate. Leave the speaker untouched.
+  callNote = options.sound ? 0 : kCallNotes;
+  if (options.sound) {
+    volumeBefore = M5.Speaker.getVolume();
+    M5.Speaker.setVolume(kCallVolume);
+  }
   stepCall(now);
   if (dark) {
     wakeScreen(now);
@@ -1213,7 +1473,7 @@ void startCall(uint32_t now) {
 }
 
 void endCall(uint32_t now) {
-  if (callNote < kCallNotes || M5.Speaker.isRunning()) {
+  if (options.sound && (callNote < kCallNotes || M5.Speaker.isRunning())) {
     endTune();
   }
   setBuzz(0);
@@ -1242,10 +1502,17 @@ void wakeScreen(uint32_t now) {
   setLight(lightFor(presence, nightScene()));
 }
 
+// Seconds since 1970-01-01. Two readings are the wall time a sleep took.
+int64_t rtcUnix(const m5::rtc_datetime_t &dt) {
+  return (int64_t)daysFromCivil(dt.date.year, dt.date.month, dt.date.date) * 86400 + dt.time.hours * 3600 + dt.time.minutes * 60 +
+         dt.time.seconds;
+}
+
 void sleepNow() {
   uint32_t before = millis();
   m5::rtc_datetime_t rtcBefore = M5.Rtc.getDateTime();
-  uint64_t us = sleepTimerUs(before);
+  uint64_t us = std::min(callTimerUs(),restSleepUs(before));
+
   M5.Display.sleep();
   light = 0;
   M5.Power.lightSleep(us, true);
@@ -1264,7 +1531,6 @@ void sleepNow() {
   uint32_t causes = esp_sleep_get_wakeup_causes();
   uint32_t requestedMs = us == M5.Power.sleep_no_timer ? 0 : (uint32_t)(us / 1000ULL);
   creditRestSleep(advanced, requestedMs, rtcSec, (causes & (1u << ESP_SLEEP_WAKEUP_TIMER)) != 0);
-  creditHangSleep(advanced, requestedMs, rtcSec, (causes & (1u << ESP_SLEEP_WAKEUP_TIMER)) != 0);
   wokeByTouch = causes & ((1u << ESP_SLEEP_WAKEUP_EXT0) | (1u << ESP_SLEEP_WAKEUP_GPIO));
   // M5.update() skips the touch chip within TOUCH_MIN_UPDATE_MSEC of its last
   // read, which came before the sleep, and would miss the touch that woke it.
@@ -1283,7 +1549,7 @@ bool stepPresence(uint32_t now) {
   wakeTouchDown = wakeTouchDown && touching;
   if (presence == Presence::Asleep) {
     // The date may have turned while the board slept.
-    if (screen == Screen::Play && overlay != kOverlayClock) {
+    if (screen == Screen::Play && !clockDraft() && !savePending()) {
       readRtc();
     }
     if (landed || wokeByTouch) {
@@ -1312,13 +1578,8 @@ bool stepPresence(uint32_t now) {
   uint32_t idle = now - touchedAt;
   // Light sleep first waits for every finger to lift, and a tap in that wait
   // could not wake the board, so the board stays dim under a resting thumb.
-  // Gym, a closed session, and no session use kSleepAfterMs. Only an open
-  // outdoor session waits until kCragSleepAfterMs. Dim is unchanged.
-  uint32_t sleepAfter = kSleepAfterMs;
-  if (history.open < history.count && (history.sessions[history.open].mark & kHistOutdoor) != 0) {
-    sleepAfter = kCragSleepAfterMs;
-  }
-  bool sleepy = idle >= sleepAfter && !fingerDown();
+  bool outdoor = history.open < history.count && (history.sessions[history.open].mark & kHistOutdoor);
+  bool sleepy = idle >= (outdoor ? kCragSleepAfterMs : kSleepAfterMs) && !fingerDown();
   presence = sleepy ? Presence::Asleep : idle >= kDimAfterMs ? Presence::Dim : Presence::Awake;
   // A due call comes before sleep, and never under a finger in use or before
   // the release of the press it made.
@@ -1342,7 +1603,7 @@ void setup() {
   historyClear(undoHistory);
   M5.begin();
   M5.Display.setTextWrap(false);
-  M5.Touch.setHoldThresh(kCaveHoldMs);
+  M5.Touch.setHoldThresh(1500);
 
   canvas.setColorDepth(16);
   canvas.setPsram(true);
@@ -1370,7 +1631,17 @@ void setup() {
     pickIndex = 0;
   }
   loadPet(pet, world);
-  // The first boot shows no climber yet, so the pet waits for one.
+  loadOptions();
+  savedPreset = loadWorkoutPreset();
+  static_cast<WorkoutPreset &>(workout) = savedPreset;
+#ifdef ARDUINO_ARCH_ESP32
+  // Power-on/reset only. Light sleep, reminders and the climber menu bypass this.
+  startup::play(canvas, saved, options.sound);
+  M5.update();
+  wakeTouchDown = fingerDown();
+#endif
+  // The welcome leaves the choice to the player. Roll the pet forward
+  // only after a real climber has been chosen.
   if (!clockOk()) {
     needClock = true;
   } else if (chosen) {
@@ -1407,14 +1678,26 @@ bool handleTouch(uint32_t now) {
   if (pressed) {
     Held was = held;
     ownerId = pressed->id;
-    statsPress = true;
     held = heldAt(pressed->x, pressed->y);
-    statsPress = false;
+    // Timing follows touch-down, even when the player holds the button.
+    if (held.part == HeldPart::Menu && held.index == JumpKey) {
+      restMode.jump(now);
+      held = {};
+      return true;
+    }
+    // A second tap on SEND must not immediately commit the last grade.
+    if (overlay == kOverlayGrade && nav.guardRepeat && held.index == KeepGradeKey &&
+        now - nav.gradeOpened < 240) held = {};
+    // The right button changes from START to SEND, and from SEND to
+    // SKIP REST or LOG WORKOUT. Require a fresh tap after each change.
+    if (overlay == kTraining && workout.circuit() &&
+        (held.index == SendKey || held.index == SkipRestKey || held.index == LogWorkoutKey) &&
+        now - workout.phaseStart < 180) held = {};
+    nav.guardRepeat = false;
     dragScroll = false;
     dragX = pressed->x;
     dragY = pressed->y;
     dragOverlay = overlay;
-    dragFrom = scrollableOverlay(overlay) ? scrollNow() : 0;
     traceTouchDown(*pressed, held);
     clockRepeatAt = now + kClockRepeatDelayMs;
     return !sameHeld(held, was);
@@ -1437,24 +1720,15 @@ bool handleTouch(uint32_t now) {
     return true;
   }
   bool acted = false;
-  if (scrollableOverlay(dragOverlay) && dragOverlay == overlay && !dragScroll) {
-    int dx = owner->x - dragX;
-    int dy = owner->y - dragY;
-    if (dx * dx + dy * dy >= 64) {
+  if (overlay == dragOverlay && listPages() > 1 && dragY >= 44 && dragY < 190) {
+    int dx = abs(owner->x-dragX), dy = owner->y-dragY;
+    if (!dragScroll && abs(dy) >= 30 && abs(dy) > dx) {
+      changePage(dy < 0 ? 1 : -1);
       dragScroll = true;
       held = {};
-      acted = true;
+      return true;
     }
-  }
-  if (dragScroll && dragOverlay == overlay) {
-    int next = dragFrom + (dragY - owner->y);
-    int &scroll = scrollNow();
-    if (scroll != next) {
-      scroll = next;
-      clampScroll();
-      acted = true;
-    }
-    return acted;
+    if (dragScroll) return false;
   }
   if (holding(held) && !sameHeld(heldAt(owner->x, owner->y), held)) {
     held = {};
@@ -1464,13 +1738,16 @@ bool handleTouch(uint32_t now) {
   if (holding(held) && restingThumb(*owner, now)) {
     held = {};
     acted = true;
-  } else if (!onBezel && owner->wasHold() && screen == Screen::Play && overlay == kOverlayNone) {
+  } else if (!onBezel && owner->base_y < kButtonY && (held.part == HeldPart::Pet || held.part == HeldPart::None) && owner->wasHold() && screen == Screen::Play && overlay == kOverlayNone) {
     held = {};
     openCave();
     acted = true;
   }
-  if (held.part == HeldPart::Clock && (int32_t)(now - clockRepeatAt) >= 0 && isStepper(held.clock)) {
-    applyClock(held.clock);
+  bool adjustWorkout = overlay == kTraining && held.part == HeldPart::Menu && workoutStepper(held.index);
+  if ((int32_t)(now - clockRepeatAt) >= 0 &&
+      (adjustWorkout || (held.part == HeldPart::Clock && isStepper(held.clock)))) {
+    if (adjustWorkout) trainingAction(held.index,now);
+    else applyClock(held.clock);
     held.repeating = true;
     clockRepeatAt = now + kClockRepeatMs;
     acted = true;
@@ -1485,15 +1762,15 @@ void loop() {
     return;
   }
   M5.update();
-  bool changed = stepPresence(millis()) && handleTouch(millis());
-  // Beside the call. Each buzz is off again before this loop returns, so a
-  // call that ends here still finds the motor stopped.
   stepRest(millis());
-  stepHang(millis(), overlay == kOverlayHang);
+  stepRestMode(millis());
+  stepTraining(millis());
+  bool changed = stepPresence(millis()) && handleTouch(millis());
   if (presence == Presence::Asleep) {
     sleepNow();
     return;
   }
+  if (changed) ++nav.revision;
   uint32_t now = millis();
   if (!changed && (int32_t)(now - nextFrameAt) < 0) {
     delay(1);

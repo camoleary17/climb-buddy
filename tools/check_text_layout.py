@@ -169,237 +169,76 @@ def check_strays(where, items, boxes):
         fail("%s %r at %d,%d is outside every box" % (where, t.text, t.x, t.y))
 
 
-# The status bar is two 16px lines. Caps are centered in the line, not the whole bar.
-STATUS_LINE = 16
-
-
 def check_status(bars):
     for bar in bars:
         box = tuple(bar["rect"])
         x, y, w, h = box
-        shown = texts(bar["texts"])
-        labels = [t.text for t in shown]
+        row = sorted(texts(bar["texts"]), key=lambda t: t.x)
+        shown = [t.text for t in row]
         for want in (bar["when"], bar["name"]):
-            if want not in labels:
-                fail("status for %s does not show %r: %s" % (bar["name"], want, labels))
-        groups = {}
-        for t in shown:
-            groups.setdefault(t.y, []).append(t)
-        tx, ty, tw, _th = bar["track"]
-        meter_top = None
-        for band in range(y, y + h, STATUS_LINE):
-            if band <= ty < band + STATUS_LINE:
-                meter_top = band
-        if meter_top is None:
-            fail("status meter %s is outside the bar %s" % (bar["track"], box))
-        for text_y, items in groups.items():
-            row = sorted(items, key=lambda t: t.x)
-            scale = row[0].scale
-            band = None
-            for top in range(y, y + h, STATUS_LINE):
-                if text_y == top + (STATUS_LINE - CAP * scale) // 2:
-                    band = top
-                    break
-            if band is None:
-                fail("status %r cap top %d is not centered in a %dpx line of %s" % (row[0].text, text_y, STATUS_LINE, box))
-                continue
-            if row[0].x < x + PAD:
-                fail("status %r left pad %d" % (row[0].text, row[0].x - x))
-            if row[-1].x + advance(row[-1]) > x + w - PAD:
-                fail("status %r overflows right" % row[-1].text)
-            for left, right in zip(row, row[1:]):
-                if right.x - (left.x + advance(left)) < STATUS_GAP:
-                    fail("status for %s: %r runs into %r" % (bar["name"], left.text, right.text))
-            if band == meter_top:
-                before = [t for t in row if t.x < tx]
-                after = [t for t in row if t.x >= tx]
-                if not before or before[-1].x + advance(before[-1]) > tx - PAD:
-                    fail("status for %s: the text left of the meter does not end %dpx before it" % (bar["name"], PAD))
-                if not after or after[0].x < tx + tw + PAD:
-                    fail("status for %s: the number does not start %dpx after the meter" % (bar["name"], PAD))
-            for t in row:
-                inside(shadowed(t), box, 0, "status %r glyphs" % t.text)
+            if want not in shown:
+                fail("status for %s does not show %r: %s" % (bar["name"], want, shown))
+        if row[0].x < x + PAD:
+            fail("status %r left pad %d" % (row[0].text, row[0].x - x))
+        if row[-1].x + advance(row[-1]) > x + w - PAD:
+            fail("status %r overflows right" % row[-1].text)
+        for left, right in zip(row, row[1:]):
+            if right.x - (left.x + advance(left)) < STATUS_GAP:
+                fail("status for %s: %r runs into %r" % (bar["name"], left.text, right.text))
+        tx, _ty, tw, _th = bar["track"]
+        before = [t for t in row if t.x < tx]
+        after = [t for t in row if t.x >= tx]
+        if not before or before[-1].x + advance(before[-1]) > tx - PAD:
+            fail("status for %s: the text left of the meter does not end %dpx before it" % (bar["name"], PAD))
+        if not after or after[0].x < tx + tw + PAD:
+            fail("status for %s: the number does not start %dpx after the meter" % (bar["name"], PAD))
+        for t in row:
+            if t.y != y + (h - CAP * t.scale) // 2:
+                fail("status %r cap top %d is not centered in the bar" % (t.text, t.y))
+            inside(ink(t), box, 0, "status %r glyphs" % t.text)
 
 
 def check_bar(bar, slices):
     boxes = [inset(tuple(r), slices["button"]) for r in bar["buttons"]]
-    for key in ("texts", "open_texts"):
+    for key in ("texts",):
         shown = texts(bar[key])
         for box in boxes:
             check_stack("bottom button", box, texts_in(shown, box))
         check_strays("bottom bar", shown, boxes)
 
 
-def check_tile_spacing(inner, tiles):
-    ix, iy, iw, ih = inner
-    rows = {}
-    for r in tiles:
-        rows.setdefault(r[1], []).append(r)
-    gaps = []
-    for y, row in sorted(rows.items()):
-        row.sort()
-        if len({r[3] for r in row}) != 1:
-            fail("log tile row at %d mixes heights" % y)
-        gaps.append(("left of row %d" % y, row[0][0] - ix))
-        gaps += [("in row %d" % y, b[0] - (a[0] + a[2])) for a, b in zip(row, row[1:])]
-        gaps.append(("right of row %d" % y, ix + iw - (row[-1][0] + row[-1][2])))
-    tops = sorted(rows)
-    gaps += [("under row %d" % a, b - (a + rows[a][0][3])) for a, b in zip(tops, tops[1:])]
-    gaps.append(("under the last row", iy + ih - (tops[-1] + rows[tops[-1]][0][3])))
-    sizes = [px for _where, px in gaps]
-    common = max(set(sizes), key=sizes.count)
-    for where, px in gaps:
-        if px != common:
-            fail("log tile gap %s is %dpx, the rest are %dpx" % (where, px, common))
-    if common < MIN_TILE_GAP:
-        fail("log tiles are %dpx apart, under %dpx" % (common, MIN_TILE_GAP))
-
-
-def check_title_line(where, shown, inner, chip, slices, band_bottom):
-    """A sheet's title on the left and its chip on the right, centered on one line. Returns the title."""
-    titles = [t for t in shown if t.scale > 1]
-    if len(titles) != 1:
-        fail("%s shows titles %s, not one" % (where, [t.text for t in titles]))
-        return None
-    title = titles[0]
-    band = (inner[0], inner[1], inner[2], band_bottom - inner[1])
-    inside(ink(title), band, PAD, "%s title" % where)
-    if band_bottom - (ink(title)[3] + SHADOW) < TITLE_GAP:
-        fail("%s title is closer than %dpx to what is under it" % (where, TITLE_GAP))
-    x, y, w, h = chip
-    if abs((ink(title)[1] + ink(title)[3]) - (2 * y + h)) > 1:
-        fail("%s title is not centered on its chip" % where)
-    if x + w > inner[0] + inner[2] or y < inner[1] or y + h > band_bottom:
-        fail("%s chip %s is not on the title line inside the border" % (where, chip))
-    face = inset(chip, slices["button"])
-    check_stack("%s chip" % where, face, texts_in(shown, face))
-    return title
-
-
-def check_log(log, panel, slices):
-    inner = inset(panel, slices["panel"])
-    shown = texts(log["texts"])
-    tiles = log["tiles"]
-    titles = [ink(t) for t in shown if t.scale > 1]
-    # A tile on the title's line is the sheet's chip. The rest are the grid.
-    chips = [t for t in tiles if titles and t["rect"][1] < titles[0][3] and titles[0][1] < t["rect"][1] + t["rect"][3]]
-    grid = [t for t in tiles if t not in chips]
-    if len(chips) != 1:
-        fail("log title line has chips %s, not one" % [t["label"] for t in chips])
-        return
-    check_tile_spacing(inner, [tuple(t["rect"]) for t in grid])
-    faces = []
-    for tile in tiles:
-        face = inset(tuple(tile["rect"]), slices["button"])
-        lines = texts_in(shown, face)
-        if not lines or lines[0].text != tile["label"]:
-            fail("log tile %s shows %s" % (tile["label"], [t.text for t in lines]))
-        check_stack("log tile " + tile["label"], face, lines)
-        faces.append(face)
-
-    tiles_top = min(t["rect"][1] for t in grid)
-    chip = tuple(chips[0]["rect"])
-    title = check_title_line("log", shown, inner, chip, slices, tiles_top)
-    loose = outside(shown, faces)
-    # The log window ends on the panel's inner bottom. MORE is the 8px line there.
-    hints = [t for t in loose if t.text == "MORE"]
-    loose = [t for t in loose if t.text != "MORE"]
-    band = (inner[0], inner[1] + inner[3] - CELL, inner[2], CELL)
-    if len(hints) != 1 or hints[0].scale != 1 or hints[0].y != band[1]:
-        fail("log MORE should be one 8px line on the bottom of the sheet")
-    else:
-        check_line("log MORE", band, hints[0], 0)
-    totals = [t for t in loose if t.scale == 1]
-    if not title or len(loose) != 2 or len(totals) != 1:
-        fail("log title line shows %s, not one title and one total" % [t.text for t in loose])
-        return
-    title = ink(title)
-    total = totals[0]
-    if total.x - title[2] < TOTAL_GAP:
-        fail("TODAY total is closer than %dpx to the log title" % TOTAL_GAP)
-    if chip[0] - (total.x + advance(total)) < TOTAL_GAP:
-        fail("TODAY total is closer than %dpx to the %s chip" % (TOTAL_GAP, chips[0]["label"]))
-    if abs((2 * total.y + CAP) - (title[1] + title[3])) > 2:
-        fail("TODAY total is not centered on the log title")
-    inside(ink(total), (inner[0], inner[1], inner[2], tiles_top - inner[1]), PAD, "TODAY total")
-
-
-def check_sheets(sheets, panel, slices):
-    inner = inset(panel, slices["panel"])
-    for sheet in sheets:
-        where = "%s sheet" % sheet["title"]
-        shown = texts(sheet["texts"])
-        # A sheet with content checks it on its own, under the title line.
-        if "content" in sheet:
-            shown = outside(shown, [tuple(sheet["content"])])
-        back = tuple(sheet["back"])
-        title = check_title_line(where, shown, inner, back, slices, inner[1] + inner[3])
-        if title and title.text != sheet["title"]:
-            fail("%s is titled %r" % (where, title.text))
-        if [t.text for t in texts_in(shown, inset(back, slices["button"]))] != ["BACK"]:
-            fail("%s chip does not read BACK" % where)
-        check_strays(where, [t for t in shown if t is not title], [inset(back, slices["button"])])
-
-
-def check_game(sheet, panel, slices):
-    """The PLAY sheet's game: a field under the title line, the score before BACK while a round runs,
-    the hint and the results centered in their boxes, and AGAIN beside BACK once a round ends."""
-    game = sheet["game"]
-    inner = inset(panel, slices["panel"])
-    back = tuple(sheet["back"])
-    field = tuple(game["field"])
-    fx, fy, fw, fh = field
-    gaps = {"left": fx - inner[0], "right": inner[0] + inner[2] - (fx + fw), "bottom": inner[1] + inner[3] - (fy + fh),
-            "top": fy - (back[1] + back[3])}
-    for side, px in gaps.items():
-        if px != MIN_TILE_GAP:
-            fail("PLAY field is %dpx from the sheet's %s, not %dpx" % (px, "title line" if side == "top" else side + " border", MIN_TILE_GAP))
-    for key in ("bar", "hint", "results"):
-        bx, by, bw, bh = game[key]
-        if bx < fx or by < fy or bx + bw > fx + fw or by + bh > fy + fh:
-            fail("PLAY %s %s is not inside the field %s" % (key, game[key], field))
-    back_face = inset(back, slices["button"])
-
-    shown = texts(game["playing_texts"])
-    above = [t for t in shown if t.y < fy]
-    title = check_title_line("PLAY sheet", above, inner, back, slices, fy - 1)
-    scores = [t for t in above if t.scale == 1 and t not in texts_in(above, back_face)]
-    if not title or [t.text for t in scores] != ["SCORE 999"]:
-        fail("PLAY title line shows %s beside its title and BACK, not the score" % [t.text for t in scores])
-    else:
-        score = scores[0]
-        if score.x - ink(title)[2] < TOTAL_GAP:
-            fail("PLAY score is closer than %dpx to the title" % TOTAL_GAP)
-        if back[0] - (score.x + advance(score)) != TOTAL_GAP:
-            fail("PLAY score ends %dpx before BACK, not %dpx" % (back[0] - (score.x + advance(score)), TOTAL_GAP))
-        if abs((2 * score.y + CAP) - (ink(title)[1] + ink(title)[3])) > 2:
-            fail("PLAY score is not centered on the title")
-    hint_box = tuple(game["hint"])
-    hints = texts_in(shown, hint_box)
-    if [t.text for t in hints] != ["< TILT TO RUN >"]:
-        fail("PLAY hint shows %s" % [t.text for t in hints])
-    else:
-        check_line("PLAY hint", hint_box, hints[0])
-    check_strays("PLAY sheet", [t for t in shown if t is not title], [back_face, hint_box] + [cap_box_rect(t) for t in scores[:1]])
-
-    again = tuple(game["again"])
-    again_face = inset(again, slices["button"])
-    if again[1] != back[1] or again[3] != back[3] or back[0] - (again[0] + again[2]) != MIN_TILE_GAP:
-        fail("AGAIN chip %s is not %dpx before BACK %s on its line" % (again, MIN_TILE_GAP, back))
-    results = tuple(game["results"])
-    for key, last in (("over_texts", "BEST 999"), ("best_texts", "NEW BEST!")):
-        ended = texts(game[key])
-        top = [t for t in ended if t.y < fy]
-        title = check_title_line("PLAY sheet after a round", top, inner, again, slices, fy - 1)
-        if title and again[0] - ink(title)[2] < TOTAL_GAP:
-            fail("AGAIN chip is closer than %dpx to the PLAY title" % TOTAL_GAP)
-        if [t.text for t in texts_in(top, again_face)] != ["AGAIN"]:
-            fail("AGAIN chip shows %s" % [t.text for t in texts_in(top, again_face)])
-        lines = sorted(texts_in(ended, results), key=lambda t: t.y)
-        if [t.text for t in lines] != ["TIME!", "SCORE 999", last]:
-            fail("PLAY results show %s, not TIME!, the score, and %s" % ([t.text for t in lines], last))
-        check_stack("PLAY results", results, lines)
-        check_strays("PLAY sheet after a round", [t for t in ended if t is not title], [back_face, again_face, results])
+def check_menus(samples, slices):
+    """Check the actual page contents and the exact rectangles used for touch."""
+    for sample in samples:
+        label = "menu %(kind)d state %(state)d" % sample
+        boxes = [tuple(r) for r in sample["boxes"]]
+        shown = texts(sample["texts"])
+        if not boxes or not shown:
+            fail(label + " is empty")
+        for i, box in enumerate(boxes):
+            if min(box[2:]) < 40:
+                fail("%s small target %s" % (label, box))
+            if i not in sample.get("graphics", []) and not texts_in(shown, box):
+                fail("%s button %s has no label" % (label, box))
+            inside(edges(box), (0, 0, 320, 240), 0, label)
+        for a, b in combinations(boxes, 2):
+            if overlap(a, b):
+                fail("%s overlapping targets %s and %s" % (label, a, b))
+        for txt in shown:
+            container = next((r for r in boxes if in_box(txt, r)), None)
+            face = inset(container, slices["button"]) if container else (0, 0, 320, 240)
+            inside(ink(txt), face, 2, "%s %r" % (label, txt.text))
+        for a, b in combinations(shown, 2):
+            ax, ay, ar, ab = ink(a)
+            bx, by, br, bb = ink(b)
+            if ax < br and bx < ar and ay < bb and by < ab:
+                fail("%s overlapping labels %r and %r" % (label, a.text, b.text))
+        if sample["kind"] == 5:
+            required = ["SCORE 999", "< TILT TO RUN >"] if sample["state"] == 0 else [
+                "TIME!", "SCORE 999", "AGAIN", "NEW BEST!" if sample["state"] == 2 else "BEST 999"]
+            for word in required:
+                if word not in [t.text for t in shown]:
+                    fail("%s missing %s" % (label, word))
 
 
 def cap_box_rect(t):
@@ -407,7 +246,7 @@ def cap_box_rect(t):
     return (x0, y0, x1 - x0, y1 - y0)
 
 
-STATS_LABELS = [["DAYS TOGETHER"], ["CLIMBS", "SENDS"], ["STREAK", "BEST"], ["THIS WEEK", "BEST"]]
+STATS_LABELS = [["DAYS TOGETHER"], ["CLIMBS", "SENDS"], ["STREAK", "BEST"], ["THIS WEEK", "BEST"], ["PB"]]
 
 
 def edges(box):
@@ -511,6 +350,8 @@ def check_undo(undo, scene, slices):
         fail("UNDO chip line is closer than %dpx to its label" % LINE_GAP)
     inside((lx, ly, lx + lw, ly + lh), inner, PAD, "UNDO chip line")
     sx, sy, sw, sh = scene
+    if overlap(chip, tuple(undo["session"])) or overlap(chip, tuple(undo["retry"])):
+        fail("UNDO overlaps a home shortcut")
     if chip[0] + chip[2] > sx + sw - CHIP_MARGIN or chip[1] < sy + CHIP_MARGIN:
         fail("UNDO chip is not %dpx inside the scene's top right" % CHIP_MARGIN)
 
@@ -548,95 +389,10 @@ def check_energy(energy, scene, undo):
         check_line("REST? bubble", bubble, asks[0])
 
 
-def check_summary(summary, panel, slices):
-    inner = inset(panel, slices["panel"])
-    shown = texts(summary["texts"])
-    foot = tuple(summary["foot"])
-    back = tuple(summary["back"])
-    back_face = inset(back, slices["button"])
-    footers = texts_in(shown, foot)
-    dates = texts_in(shown, tuple(summary["date"]))
-    chip = texts_in(shown, back_face)
-    if len(footers) != 1 or len(dates) != 1:
-        fail("summary footer %s and date %s" % ([t.text for t in footers], [t.text for t in dates]))
-        return
-    if [t.text for t in chip] != ["BACK"]:
-        fail("summary chip shows %s" % [t.text for t in chip])
-    footer, date = footers[0], dates[0]
-    rows = {}
-    for t in shown:
-        if t in chip or t == footer or t == date:
-            continue
-        if t.scale > 1:
-            inside(ink(t), inner, PAD, "summary title %r" % t.text)
-        else:
-            rows.setdefault(t.y, []).append(t)
-
-    tops = sorted(rows)
-    pitches = {b - a for a, b in zip(tops, tops[1:])}
-    if len(pitches) != 1:
-        fail("summary rows are not evenly spaced: tops %s" % tops)
-        return
-    pitch = pitches.pop()
-    lefts, edges = set(), set()
-    for top in tops:
-        row = sorted(rows[top], key=lambda t: t.x)
-        if len(row) != 2:
-            fail("summary row at %d shows %s" % (top, [t.text for t in row]))
-            continue
-        label, value = row
-        lefts.add(label.x)
-        edges.add(value.x + advance(value))
-        if value.x - (label.x + advance(label)) < VALUE_GAP:
-            fail("summary %s runs into its value" % label.text)
-        row_top = top - (pitch - CAP) // 2
-        for t in row:
-            _x0, y0, _x1, y1 = ink(t)
-            if y0 < row_top or y1 > row_top + pitch:
-                fail("summary %r glyphs leave the row" % t.text)
-    if len(lefts) != 1 or min(lefts) < inner[0] + PAD:
-        fail("summary labels are not one column inside the border: %s" % sorted(lefts))
-    if len(edges) != 1 or max(edges) > inner[0] + inner[2] - PAD:
-        fail("summary values are not one column inside the border: %s" % sorted(edges))
-
-    inside(ink(date), inner, PAD, "summary date")
-    # One 8px line, so a descender still counts as inside it.
-    check_stack("summary footer", (foot[0], foot[1], foot[2], CELL), [footer], pad=0)
-    if footer.x < foot[0] + PAD:
-        fail("%s is not inside the panel" % footer.text)
-    if footer.y - (date.y + CAP) < FOOT_GAP:
-        fail("%s is closer than %dpx under the date" % (footer.text, FOOT_GAP))
-    if footer.y + CELL > inner[1] + inner[3]:
-        fail("summary footer descender hits the border")
-    if rows:
-        check_title_line("summary", shown, inner, back, slices, min(rows))
-
-
-def check_clock(clock, slices):
-    shown = texts(clock["texts"])
-    boxes = []
-    for field in clock["fields"]:
-        minus, plus = tuple(field["minus"]), tuple(field["plus"])
-        zone = (minus[0] + minus[2], minus[1], plus[0] - minus[0] - minus[2], minus[3])
-        lines = texts_in(shown, zone)
-        if len(lines) != 2 or lines[0].text != field["label"]:
-            fail("clock %s field shows %s" % (field["label"], [t.text for t in lines]))
-        check_stack("clock " + field["label"], zone, lines)
-        boxes.append(zone)
-        for button in (minus, plus):
-            face = inset(button, slices["button"])
-            check_stack("clock %s button" % field["label"], face, texts_in(shown, face))
-            boxes.append(face)
-    for button in clock["buttons"]:
-        face = inset(tuple(button), slices["button"])
-        check_stack("clock button", face, texts_in(shown, face))
-        boxes.append(face)
-    check_strays("clock", shown, boxes)
-
-
 def check_cave(cave, slices):
     shown = texts(cave["texts"])
     controls = [("cave title", tuple(cave["title"]), None), ("cave BACK", tuple(cave["back"]), None)]
+    controls += [("cave " + key, tuple(cave[key]), key.upper()) for key in ("home", "history")]
     controls += [("plate " + p["label"], tuple(p["rect"]), p["label"]) for p in cave["plates"]]
     faces = []
     for where, rect, label in controls:
@@ -646,7 +402,7 @@ def check_cave(cave, slices):
             fail("%s shows %s" % (where, [t.text for t in lines]))
         check_stack(where, face, lines)
         faces.append(face)
-    check_strays("cave", shown, faces)
+    check_strays("cave", shown, faces + [(0, 171, 320, 18)])
     for (a_name, a, _), (b_name, b, _) in combinations(controls, 2):
         if overlap(a, b):
             fail("%s overlaps %s" % (a_name, b_name))
@@ -685,17 +441,11 @@ def main():
     panel = tuple(layout["panel"])
     check_status(layout["status"])
     check_bar(layout["bar"], slices)
-    check_log(layout["log"], panel, slices)
+    check_menus(layout["menus"], slices)
     check_undo(layout["undo"], tuple(layout["scene"]), slices)
     check_energy(layout["energy"], tuple(layout["scene"]), layout["undo"])
-    check_summary(layout["summary"], panel, slices)
-    check_clock(layout["clock"], slices)
     check_cave(layout["cave"], slices)
     check_note(layout["note"], slices)
-    check_sheets(layout["sheets"], panel, slices)
-    for sheet in layout["sheets"]:
-        if "game" in sheet:
-            check_game(sheet, panel, slices)
     check_stats(layout["stats"], panel, slices)
     check_touch(layout["touch"])
     if failures:
