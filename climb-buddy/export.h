@@ -44,9 +44,10 @@ inline void exportClimbGrade(uint8_t climb, char *buf, size_t n) {
   gradeName(climbIsRope(climb), climbIndex(climb), buf, n);
 }
 
-inline void exportHistory(const History &h, void (*write)(const char *bytes, size_t n, void *ctx), void *ctx) {
-  const char sessionHead[] = "session,date,span,attempts,sends,boulder,rope,outdoor,minute\n";
-  const char climbHead[] = "climb,date,send,discipline,grade\n";
+inline int exportHistory(const History &h, void (*write)(const char *bytes, size_t n, void *ctx), void *ctx) {
+  const char sessionHead[] = "session,date,span,attempts,sends,boulder,rope,outdoor,minute,session_id\n";
+  const char climbHead[] = "climb,date,send,discipline,grade,session_id,activity_date\n";
+  int climbs = 0;
   char line[96];
   write(sessionHead, sizeof(sessionHead) - 1, ctx);
   for (int i = 0; i < h.count; i++) {
@@ -60,8 +61,8 @@ inline void exportHistory(const History &h, void (*write)(const char *bytes, siz
     exportHardGrade(true, s.hardRope, rope, sizeof(rope));
     exportMinute(s.mark, minute, sizeof(minute));
     int outdoor = (s.mark & kHistOutdoor) != 0 ? 1 : 0;
-    int wrote = snprintf(line, sizeof(line), "session,%s,%d,%d,%d,%s,%s,%d,%s\n", date, (int)s.extra, (int)s.attempts,
-                         (int)s.sends, boulder, rope, outdoor, minute);
+    int wrote = snprintf(line, sizeof(line), "session,%s,%d,%d,%d,%s,%s,%d,%s,%d\n", date, (int)s.extra, (int)s.attempts,
+                         (int)s.sends, boulder, rope, outdoor, minute, i+1);
     if (wrote > 0 && wrote < (int)sizeof(line)) {
       write(line, (size_t)wrote, ctx);
     }
@@ -76,23 +77,36 @@ inline void exportHistory(const History &h, void (*write)(const char *bytes, siz
       if (isActivity(climb)) continue;
       char grade[8];
       exportClimbGrade(climb, grade, sizeof(grade));
-      int wrote = snprintf(line, sizeof(line), "climb,%s,%d,%s,%s\n", date, climbIsSend(climb) ? 1 : 0,
-                           climbIsRope(climb) ? "rope" : "boulder", grade);
+      // Preserve the session date column. Only the journal has exact dates
+      // for multi-day sessions. Leave unknown dates blank.
+      char activity[16];
+      bool known = (i == h.open || canReopen(h,i)) && nth >= h.journal.first;
+      exportDate(known ? h.activityDates[nth] : s.extra ? 0 : s.start,activity,sizeof(activity));
+      int wrote = snprintf(line, sizeof(line), "climb,%s,%d,%s,%s,%d,%s\n", date, climbIsSend(climb) ? 1 : 0,
+                           climbIsRope(climb) ? "rope" : "boulder", grade, i+1, activity);
+      ++climbs;
       if (wrote > 0 && wrote < (int)sizeof(line)) {
         write(line, (size_t)wrote, ctx);
       }
     }
   }
+  return climbs;
 }
 
 // The USB port the trace uses. Start it here so a dump still goes out when
 // the trace is compiled out, then write each line.
-inline void exportSerialWrite(const char *bytes, size_t n, void *) {
-  Serial.write((const uint8_t *)bytes, n);
+inline void exportSerialWrite(const char *bytes, size_t n, void *ctx) {
+  if (Serial.write((const uint8_t *)bytes, n) != n) *static_cast<bool *>(ctx) = false;
 }
 
-inline void exportToSerial(const History &h) {
-  Serial.setTxBufferSize(1024);
-  Serial.begin(115200);
-  exportHistory(h, exportSerialWrite, nullptr);
+inline int exportToSerial(const History &h) {
+  static bool started = false;
+  if (!started) {
+    Serial.setTxBufferSize(1024);
+    Serial.begin(115200);
+    started = true;
+  }
+  bool ok = true;
+  int count = exportHistory(h, exportSerialWrite, &ok);
+  return ok ? count : -2;
 }

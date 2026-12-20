@@ -105,7 +105,7 @@ class TracedPreferences : public Preferences {
     return wrote;
   }
   size_t putBytes(const char *key, const void *value, size_t len) {
-    static uint8_t old[512];
+    static uint8_t old[2390];  // largest v6 image, trace builds only
     changed += len > sizeof(old) || !isKey(key) || getBytes(key, old, sizeof(old)) != len || memcmp(old, value, len) != 0;
     uint32_t from = micros();
     size_t wrote = Preferences::putBytes(key, value, len);

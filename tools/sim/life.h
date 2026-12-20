@@ -31,7 +31,8 @@ void logTile(std::vector<Action> &steps, const char *text, int after = 1500)
     add(steps, {tapLabel("ACTIVITIES"), wait(250)});
   if (name == "CLOCK" || name == "CATCH") add(steps, {tapLabel("MORE"), wait(250)});
   if (name == "CATCH") add(steps, {tapLabel("REST MODE"), wait(250), tapLabel("START REST"), wait(250)});
-  if (name == "TRAINING") add(steps, {tapLabel(text), wait(250), tapLabel("QUICK LOG"), wait(after)});
+  if (name == "ENDURANCE") name = "TRAINING";
+  if (name == "TRAINING" || name == "WARM-UP") add(steps, {tapLabel(name=="TRAINING"?"TRAINING":"WARM-UP"), wait(250), tapLabel("QUICK LOG"), wait(after)});
   else add(steps, {tapLabel(text), wait(after)});
   if (name == "CATCH") add(steps, {tapLabel("START"), wait(300)});
 }

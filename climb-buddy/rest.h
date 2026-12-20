@@ -14,18 +14,26 @@ const uint32_t kRestMs = 180000;
 
 struct RestTimer {
   bool armed;
+  int entry;
+  bool pulsing;
+  uint32_t pulseStart;
   uint32_t due;
 };
 
 static RestTimer restTimer = {};
 
-inline void armRest(uint32_t now) {
+inline void armRest(uint32_t now, int entry) {
+  restTimer.entry = entry;
   restTimer.armed = true;
   restTimer.due = now + kRestMs;
 }
 
 inline void cancelRest(void) {
   restTimer.armed = false;
+  if (restTimer.pulsing) {
+    restTimer.pulsing = false;
+    if (presence != Presence::Calling) setBuzz(0);
+  }
 }
 
 // Signed, so a deadline that has wrapped past millis() stays in the future
@@ -34,9 +42,13 @@ inline int32_t restLeftMs(uint32_t now) {
   return (int32_t)(restTimer.due - now);
 }
 
-// On, then off, before the caller returns. A loop that also ends a call can
-// check the motor as soon as this returns, and it has to be stopped.
+// The motor needs a real pulse, including when a timer woke the sleeping board.
+const uint32_t kReminderPulseMs = 240;
 inline void stepRest(uint32_t now) {
+  if (restTimer.pulsing && (presence == Presence::Calling || now-restTimer.pulseStart >= kReminderPulseMs)) {
+    restTimer.pulsing = false;
+    if (presence != Presence::Calling) setBuzz(0);
+  }
   if (!restTimer.armed || restLeftMs(now) > 0) {
     return;
   }
@@ -45,8 +57,9 @@ inline void stepRest(uint32_t now) {
   if (presence == Presence::Calling) {
     return;
   }
+  restTimer.pulsing = true;
+  restTimer.pulseStart = now;
   setBuzz(kBuzzLevel);
-  setBuzz(0);
 }
 
 // How long light sleep may run before the buzz. The RC clock can run slow,

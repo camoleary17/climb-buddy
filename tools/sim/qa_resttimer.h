@@ -18,7 +18,7 @@ inline void addRestTimerCases(std::vector<Scenario> &cases) {
     wait(400), tap("attempt"), wait(400),
     expectText("+2"), expectText("HAPPY 52"), expectNoText("3:00"), expectBuzz(false), expectTone(false),
     wait(160000), expectBuzz(false),
-    wait(50000), expectBuzz(true), expectTone(false),
+    wait(50000), expectBuzz(true), expectPulse(240), expectTone(false),
     wait(5000), expectBuzz(false),
   }});
   cases.push_back({"another-attempt-restarts-the-three-minutes", kip, {

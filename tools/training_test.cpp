@@ -87,6 +87,22 @@ static void multipleSets() {
 }
 
 int main() {
+  Workout warm;
+  warm.protocol = Protocol::WarmUp;
+  assert(warm.duration() == 300);
+  for (int i=0; i<25; ++i) warm.adjust(1);
+  assert(warm.duration() == 1200 && !warm.canAdjust(1));
+  for (int i=0; i<25; ++i) warm.adjust(-1);
+  assert(warm.duration() == 60 && !warm.canAdjust(-1));
+  warm.begin(0);
+  warm.tick(5000);
+  assert(warm.warmStage() == 0);
+  warm.tick(25000);
+  assert(warm.warmStage() == 1);
+  warm.tick(45000);
+  assert(warm.warmStage() == 2);
+  warm.tick(65000);
+  assert(warm.page == WorkoutPage::Done);
   multipleSets();
   repeaters();
   circuits();

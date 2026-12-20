@@ -94,6 +94,10 @@ inline void drawTraining(M5Canvas &c) {
         detail = "6 X 10S HANG / 2 MIN REST";
         tip = "HANGBOARD / WARM UP FIRST";
         break;
+      case Protocol::WarmUp:
+        detail = "MOVE / TRAVERSE / CLIMB";
+        tip = "START EASY AND BUILD UP";
+        break;
       case Protocol::Arc:
         detail = "CLIMB CONTINUOUSLY";
         tip = "KEEP THE EFFORT EASY";
@@ -131,6 +135,12 @@ inline void drawTraining(M5Canvas &c) {
   }
   if (done) {
     menuIcon(c,144,53,Star,3);
+    if (w.warmUp()) {
+      mid("WARM-UP DONE",97,2,kGood);
+      mid(clock,130,1,kPaper);
+      mid("LOG ONE WARM-UP?",156,1,kName);
+      return;
+    }
     mid("WORKOUT DONE",97,2,kGood);
     if (w.protocol == Protocol::Arc) snprintf(line,sizeof(line),"%s EASY CLIMBING",clock);
     else {
@@ -143,12 +153,22 @@ inline void drawTraining(M5Canvas &c) {
   }
   const char *cue = ready ? "GET READY" : recovery ? "RECOVER" : rest ? "REST" :
                     w.protocol == Protocol::Arc ? "CLIMB EASY" : "HANG";
+  int stage = 0;
+  if (w.warmStage() >= 0) {
+    stage = w.warmStage();
+    const char *steps[] = {"MOVE", "TRAVERSE", "CLIMB EASY"};
+    cue = steps[stage];
+  }
   uint16_t color = w.paused || ready ? kName : (rest || recovery) ? kBlueText : kGood;
   mid(cue,54,3,color);
   mid(clock,89,5,kPaper);
   c.fillRect(32,137,256,8,scale565(kPaper,1,4));
   c.fillRect(32,137,256*w.seconds/w.phaseSeconds,8,color);
   if (w.paused) snprintf(line,sizeof(line),w.circuit() ? "STOP KEEPS LOGGED CLIMBS" : "STOP WITHOUT LOGGING?");
+  else if (w.warmUp()) {
+    const char *tips[] = {"1/3   GENTLE MOVEMENT", "2/3   STAY LOW AND EASY", "3/3   EASY ROUTES"};
+    snprintf(line,sizeof(line),"%s",ready ? "THREE EASY STAGES" : tips[stage]);
+  }
   else if (recovery) snprintf(line,sizeof(line),"NEXT SET %d/%d",w.set+1,w.sets);
   else if (w.protocol == Protocol::Repeaters && w.sets > 1)
     snprintf(line,sizeof(line),"SET %d/%d   REP %d/%d",w.set,w.sets,w.rep,w.reps());

@@ -35,6 +35,15 @@ inline void restBuddy(M5Canvas &c, int who, int x, int feet, bool cheer, bool sm
   else blitSprite(c,f.pixels,x-kSpriteW/2,feet-f.opaqueBottom,flip);
 }
 
+inline void drawAimBar(M5Canvas &c, const RestBreak &r) {
+  c.fillRect(8,151,304,36,kInk);
+  c.fillRect(20,162,280,14,scale565(kPaper,1,3));
+  c.fillRect(20+280*(r.target()-r.width)/1000,161,280*2*r.width/1000,16,kGood);
+  int at = r.markerX();
+  c.fillRect(at-4,156,9,26,kInk);
+  c.fillRect(at-2,157,5,24,kPaper);
+}
+
 inline void drawStick(M5Canvas &c, int who, const RestBreak &r) {
   for (int i=0; i<=3; ++i) {
     int x = 43+i*78, y = 138-i*14;
@@ -45,12 +54,7 @@ inline void drawStick(M5Canvas &c, int who, const RestBreak &r) {
   int x = 43+78*r.ledge + 78*t/500;
   int y = 137-14*r.ledge - 14*t/500 - 4*30*t*(500-t)/250000;
   restBuddy(c,who,x,y,t > 0,true);
-  c.fillRect(8,151,304,36,kInk);
-  c.fillRect(20,162,280,14,scale565(kPaper,1,3));
-  c.fillRect(20+280*(r.target()-r.width)/1000,161,280*2*r.width/1000,16,kGood);
-  int at = 20+280*r.marker/1000;
-  c.fillRect(at-4,156,9,26,kInk);
-  c.fillRect(at-2,157,5,24,kPaper);
+  drawAimBar(c,r);
 }
 
 inline const char *restLabel(int key) {
@@ -104,6 +108,16 @@ inline void drawRestControl(M5Canvas &c, int who, const MenuButton &button) {
 inline void drawRest(M5Canvas &c, const PlayScene &s) {
   const RestBreak &r = restMode;
   const RestPage p = r.page;
+  // Marker-only clips are completely covered by the bar. Avoid composing
+  // the backdrop, character, text and controls twice on each aiming tick.
+  if (p == RestPage::Stick) {
+    int32_t x,y,w,h;
+    c.getClipRect(&x,&y,&w,&h);
+    if (y == 156 && h == 26 && x >= 8 && x+w <= 312) {
+      drawAimBar(c,r);
+      return;
+    }
+  }
   c.fillScreen(kInk);
   c.pushImage(0,10,kBgW,kBgH,s.backdrop);
   c.fillRect(0,0,320,40,kInk);

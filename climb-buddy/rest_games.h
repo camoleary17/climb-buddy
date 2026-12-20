@@ -105,6 +105,7 @@ struct RestBreak {
   // Stick It
   enum Motion { Aim, Miss, Jump } motion;
   int ledge, width, marker, flight;
+  int markerX() const { return 20+280*marker/1000; }
   int target() const {
     const int centers[] = {580,290,690};
     return centers[ledge];

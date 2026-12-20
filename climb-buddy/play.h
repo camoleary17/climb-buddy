@@ -955,6 +955,9 @@ struct ButtonBar {
 
 struct Overlay {
   int kind;
+  int seconds;
+  int markerX;
+  bool quiet;
   ClockSheet clock;
   StatsSheet stats;
   GameSheet game;
@@ -1091,7 +1094,7 @@ void drawPop(M5Canvas &canvas, const Pop &pop) {
 
 const Rect kUndoRect = {224, 80, 92, 44};
 // Leave the middle of the scene clear for the climber's gear and headlamp.
-const Rect kRestShortcut = {kUndoRect.x, kUndoRect.y + kUndoRect.h + 4, kUndoRect.w, 42};
+const Rect kRestShortcut = {208, kUndoRect.y + kUndoRect.h + 4, 108, 42};
 const int kUndoLineW = 36;
 const int kUndoLabelY = kUndoRect.y + kBtnSlice + 4;
 const int kUndoLineY = kUndoLabelY + kCapPx + 4;
@@ -1824,8 +1827,21 @@ void addPlayDamage(Damage &damage, const PlayScene &was, const PlayScene &now) {
         was.backdrop != now.backdrop || was.who != now.who ||
         !sameStatus(was.status, now.status) || was.energy.level != now.energy.level) {
       addDamage(damage, kWholeScreen);
-    } else if (now.overlay.kind == kOverlayGame) {
-      addGameDamage(damage, was.overlay.game, now.overlay.game);
+    } else {
+      const Overlay &a = was.overlay, &b = now.overlay;
+      if (b.kind == kOverlayGame) addGameDamage(damage, a.game, b.game);
+      if (a.markerX != b.markerX) {
+        addDamage(damage, {a.markerX-4,156,9,26});
+        addDamage(damage, {b.markerX-4,156,9,26});
+      }
+      if (a.seconds != b.seconds) {
+        if (b.kind == kTraining) {
+          addDamage(damage, {28,84,264,65}); // clock and progress bar
+        } else if (restOverlay(b.kind)) {
+          addDamage(damage, {0,0,320,41});
+          if (b.quiet) addDamage(damage, {110,92,196,36});
+        }
+      }
     }
     return;
   }

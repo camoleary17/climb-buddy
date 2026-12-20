@@ -227,8 +227,10 @@ namespace sim
     centerOf("log.warmup", tileBox(0)),
     centerOf("log.training", tileBox(1)),
     {"training.quick",266,215,kUntimed},
+    {"warm.quick",160,215,kUntimed},
+    {"training.shorter",51,96,kUntimed},
     {"training.set.more",269,71,kUntimed},
-    centerOf("log.endurance", tileBox(2)),
+    centerOf("break.timer", tileBox(2)),
     centerOf("log.rest", tileBox(3)),
     centerOf("log.end", tileBox(1)),
     {"log.change", 266,215,kUntimed},
@@ -292,7 +294,7 @@ namespace sim
     exit(2);
   }
 
-  enum class Op { Wait, Tap, Hold, Slide, Rest, Lift, Nudge, Label, Shot, ExpectText, ExpectNoText, ExpectDimmedText, ExpectNvs, ExpectStored, ExpectPixel, ExpectColorIn, ExpectNoColorIn, Reboot, SetRtc, SetBattery, DrainClockBattery, StallAcrossWrap, StallBeforeLastNote, RtcTurnsAtSleepIn, WaitForSleepTimer, Store, EraseStored, FailWrite, CutPower, CutPowerAfterClockWrite, Tilt, ImuReads, ExpectTone, ExpectToneCut, ExpectBuzz, ExpectBacklight, ExpectAsleep, TapLabel, ExpectSerial };
+  enum class Op { Wait, Tap, Hold, Slide, Rest, Lift, Nudge, Label, Shot, ExpectText, ExpectNoText, ExpectDimmedText, ExpectNvs, ExpectStored, ExpectPixel, ExpectColorIn, ExpectNoColorIn, Reboot, SetRtc, SetBattery, DrainClockBattery, StallAcrossWrap, StallBeforeLastNote, RtcTurnsAtSleepIn, WaitForSleepTimer, Store, EraseStored, FailWrite, CutPower, CutPowerAfterClockWrite, Tilt, ImuReads, ExpectTone, ExpectToneCut, ExpectBuzz, ExpectPulse, ExpectBacklight, ExpectAsleep, TapLabel, ExpectSerial };
 
   struct Action
   {
@@ -397,6 +399,7 @@ namespace sim
   // the last expectToneCut(), or it never did.
   Action expectToneCut(bool cut) { return {Op::ExpectToneCut, 0, nullptr, nullptr, {cut}}; }
   // The vibration motor started since the last expectBuzz(), or it did not.
+  Action expectPulse(int ms) { return {Op::ExpectPulse,0,nullptr,nullptr,{ms}}; }
   Action expectBuzz(bool buzzed) { return {Op::ExpectBuzz, 0, nullptr, nullptr, {buzzed}}; }
   // The backlight's level now, 0 to 255. It reads 0 while the panel sleeps.
   Action expectBacklight(int level) { return {Op::ExpectBacklight, 0, nullptr, nullptr, {level}}; }
@@ -456,7 +459,7 @@ namespace sim
         label("idle-happy"), wait(6000), shot("happy"),
         tap("attempt"), label("attempt"), wait(4000),
         tap("log"), label("log"), wait(800), shot("log"),
-        tap("log.warmup"), label("boost"), wait(2000),
+        tap("log.warmup"), wait(200), tap("warm.quick"), label("boost"), wait(2000),
         tap("log"), label("log"), wait(500),
         tap("log.rest"), label("rest"), wait(2000),
         tap("log"), label("log"), wait(500),
@@ -526,8 +529,8 @@ namespace sim
     }, false, CLIMB_BUDDY_UI_LOG_TILES});
     all.push_back({"tired-kip", {1, 50, true}, {
       label("idle"), wait(1500),
-      tap("log"), label("log"), wait(500), tap("log.endurance"), label("boost"), wait(2000),
-      tap("log"), label("log"), wait(500), tap("log.endurance"), label("boost"), wait(2000),
+      tap("log"), label("log"), wait(500), tap("log.training"), wait(200), tap("training.quick"), label("boost"), wait(2000),
+      tap("log"), label("log"), wait(500), tap("log.training"), wait(200), tap("training.quick"), label("boost"), wait(2000),
       tap("log"), label("log"), wait(500), tap("log.training"), wait(200), tap("training.quick"), label("boost"), wait(2000),
       label("tired"), wait(5500), shot("tired"),
       tap("log"), label("log"), wait(500), tap("log.rest"), label("rest"), wait(2500), shot("rested"),
@@ -555,7 +558,7 @@ namespace sim
     all.push_back({"grown-kip", grown(1, 2, 0, {}, 30), {
       label("idle"), wait(1500),
       tap("log"), label("log"), wait(500),
-      tap("log.warmup"), label("level-up"), wait(4500), shot("leveled-up"),
+      tap("log.warmup"), wait(200), tap("warm.quick"), label("level-up"), wait(4500), shot("leveled-up"),
       tap("log"), label("log"), wait(500),
       tap("log.play"), label("game"), wait(1200),
       tilt(-700, 0, 714), wait(800), tilt(700, 0, 714), wait(1600), tilt(0, 0, 1000), wait(600), shot("game"),
@@ -578,7 +581,7 @@ namespace sim
     all.push_back({"night-momo", at(grown(3, kStages[4].days - 1, 3, {}, 30), 23, 0), {
       label("asleep"), wait(2500), shot("asleep"),
       tap("log"), label("log"), wait(500),
-      tap("log.warmup"), label("level-up"), wait(2000), shot("level-up"),
+      tap("log.warmup"), wait(200), tap("warm.quick"), label("level-up"), wait(2000), shot("level-up"),
       label("asleep"), wait(2000), shot("asleep-crowned"),
       tap("attempt"), label("attempt"), wait(400), shot("headlamp"), wait(2000),
       label("asleep"), wait(1500),
@@ -639,6 +642,8 @@ namespace sim
     onto(gradeSteps, tap("log"));
     onto(gradeSteps, wait(200));
     onto(gradeSteps, tap("log.warmup"));
+    onto(gradeSteps, wait(200));
+    onto(gradeSteps, tap("warm.quick"));
     onto(gradeSteps, wait(250));
     onto(gradeSteps, tap("log"));
     onto(gradeSteps, wait(200));
@@ -1573,7 +1578,7 @@ namespace layout
     bool first = true;
     for (int kind=1; kind<=kLastOverlay; ++kind) {
       overlay = kind;
-      int states = kind==kRestMode ? 8 : kind==kTraining ? 20 : kind==kOverlayGrade ? 9 : kind==kHelp ? 4 : kind==kOverlayGame ? 3 :
+      int states = kind==kRestMode ? 8 : kind==kTraining ? 24 : kind==kOverlayGrade ? 9 : kind==kHelp ? 5 : kind==kOverlayGame ? 3 :
                    (kind==kOverlayClock || kind==kOverlayHistory) ? 2 : 1;
       for (int state=0; state<states; ++state) {
         gradeRope = kind==kOverlayGrade && state>=3;
@@ -1601,6 +1606,13 @@ namespace layout
               workout.record(i%2, i*240000u);
             }
             undoSaved = count > 0;
+          } else if (state >= 20) {
+            workout.protocol = Protocol::WarmUp;
+            workout.page = WorkoutPage::Setup;
+            if (state > 20) {
+              workout.begin(0);
+              workout.tick(state==21 ? 5000 : state==22 ? 105000 : 305000);
+            }
           } else if (state >= 13) {
             history.workouts = {};
             workout.sets = 10;
@@ -1891,6 +1903,12 @@ namespace qa
       ok = (now != checked) == (a.n[0] != 0);
       checked = now;
     }
+    else if (a.op == Op::ExpectPulse)
+    {
+      snprintf(want, sizeof(want), "motor off after %d ms pulse", a.n[0]);
+      saw = std::to_string(M5.Power.lastPulseMs) + " ms";
+      ok = !M5.Power.vibration && M5.Power.lastPulseMs == uint32_t(a.n[0]);
+    }
     else if (a.op == Op::ExpectBacklight)
     {
       snprintf(want, sizeof(want), "expectBacklight(%d)", a.n[0]);
@@ -2053,7 +2071,7 @@ namespace sim
   {
     auto hit = [&](const Target &t) { rec.press(t, 80); rec.run(80); };
     if (overlay == kOverlayLog) {
-      if (name == "log.warmup" || name == "log.training" || name == "log.rest" || name == "log.endurance")
+      if (name == "log.warmup" || name == "log.training" || name == "log.rest" || name == "break.timer")
         hit(target("menu.activities"));
       if (name == "log.clock" || name == "log.play") hit(target("menu.more"));
     }

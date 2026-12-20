@@ -26,6 +26,9 @@ const int kV5Bytes = kV4Bytes + sizeof(History::activityDates);
 const uint8_t kSaveVersion6 = 6;
 const int kStateBytes = kV5Bytes + sizeof(WorkoutLog);
 
+// Boot reads and loop writes never overlap. Keep one scratch image off the stack.
+static uint8_t stateBuffer[kStateBytes];
+
 inline WorkoutPreset loadWorkoutPreset() {
   Preferences prefs;
   WorkoutPreset preset;
@@ -36,7 +39,7 @@ inline WorkoutPreset loadWorkoutPreset() {
 }
 
 inline bool saveWorkoutPreset(const WorkoutPreset &preset) {
-  Preferences prefs;
+  TracedPreferences prefs;
   if (!prefs.begin("climb-buddy",false)) return false;
   size_t n = prefs.putBytes("workout1",&preset,sizeof(preset));
   prefs.end();
@@ -57,7 +60,7 @@ inline void loadOptions() {
 }
 
 inline bool saveOptions() {
-  Preferences prefs;
+  TracedPreferences prefs;
   if (!prefs.begin("climb-buddy", false)) return false;
   size_t wrote = prefs.putUChar("options", options.retry | (options.reminder << 1) | (options.sound << 2));
   prefs.end();
@@ -184,7 +187,7 @@ inline bool savePet(const Pet &p, const World &w) {
   if (!prefs.begin("climb-buddy", false)) {
     return false;
   }
-  static uint8_t blob[kStateBytes];
+  auto &blob = stateBuffer;
   memset(blob, 0, sizeof(blob));
   Saved saved;
   memset(&saved, 0, sizeof(saved));
@@ -239,7 +242,7 @@ inline void loadState(Pet &p, World &w, History &h) {
   if (!prefs.begin("climb-buddy", true)) {
     return;
   }
-  static uint8_t blob[kStateBytes];
+  auto &blob = stateBuffer;
   memset(blob, 0, sizeof(blob));
   size_t got = prefs.getBytes("state", blob, sizeof(blob));
   Saved saved;
