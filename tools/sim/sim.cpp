@@ -231,6 +231,9 @@ namespace sim
     {"training.shorter",51,96,kUntimed},
     {"training.set.more",269,71,kUntimed},
     centerOf("break.timer", tileBox(2)),
+    centerOf("rest.stick", tileBox(2)),
+    {"rest.start",160,215,kUntimed},
+    {"stick.jump",160,215,kUntimed},
     centerOf("log.rest", tileBox(3)),
     centerOf("log.end", tileBox(1)),
     {"log.change", 266,215,kUntimed},
@@ -535,6 +538,17 @@ namespace sim
       label("tired"), wait(5500), shot("tired"),
       tap("log"), label("log"), wait(500), tap("log.rest"), label("rest"), wait(2500), shot("rested"),
     }, false, CLIMB_BUDDY_UI_LOG_TILES});
+    // Compare both sprite sizes against full redraw through three landings,
+    // the countdown ticks during flight and the transition to quiet rest.
+    for (int c = 0; c < 4; ++c)
+    {
+      all.push_back({"stick-" + std::string(kNames[c]), {c, 50, true}, {
+        wait(600), tap("log"), wait(400), tap("break.timer"), wait(400),
+        tap("rest.start"), wait(400), tap("rest.stick"), label("aim"), wait(945),
+        label("jump"), tap("stick.jump"), wait(935), tap("stick.jump"), wait(1470),
+        tap("stick.jump"), wait(800), label("quiet"), wait(1500),
+      }, false, CLIMB_BUDDY_UI_LOG_TILES});
+    }
     // A whole round of Catch, opened with the day scripts' tilts, then AGAIN.
     for (int c = 0; c < 4; ++c)
     {

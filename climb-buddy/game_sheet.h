@@ -190,23 +190,24 @@ GameSheet gameSheet(const Game &g, int who, uint32_t now, const GearArt *gear) {
   return s;
 }
 
-Rect gameClimberRect(const GameSheet &s) {
-  if (!s.on || !s.frame) {
-    return kNoRect;
-  }
-  const ArtFrame &f = *s.frame;
-  int shift = s.half ? 1 : 0;
+Rect gameSpriteRect(const ArtFrame &f, int x, int y, bool flip, bool half) {
+  int shift = half ? 1 : 0;
   int size = kSpriteW >> shift;
   int left = f.opaqueLeft >> shift;
   int right = f.opaqueRight >> shift;
-  if (s.flip) {
+  if (flip) {
     int mirrored = size - 1 - right;
     right = size - 1 - left;
     left = mirrored;
   }
   int top = f.opaqueTop >> shift;
   int bottom = f.opaqueBottom >> shift;
-  return {s.spriteX + left, s.spriteY + top, right - left + 1, bottom - top + 1};
+  return {x + left, y + top, right - left + 1, bottom - top + 1};
+}
+
+Rect gameClimberRect(const GameSheet &s) {
+  if (!s.on || !s.frame) return kNoRect;
+  return gameSpriteRect(*s.frame, s.spriteX, s.spriteY, s.flip, s.half);
 }
 
 Rect gameHoldRect(const GameHold &h) {

@@ -40,8 +40,8 @@ inline void shortDate(int ymd, char *text, size_t size) {
 void drawShortcuts(M5Canvas &c, const PlayScene &s) {
   const Shortcuts &a = s.shortcuts;
   char buf[32], grade[12];
-  itemGrade(a.item, grade, sizeof(grade));
-  if (a.receipt) {
+  if (a.receipt && meetsClip(c,{4,22,200,46})) {
+    itemGrade(a.item, grade, sizeof(grade));
     drawFill(c, s.who, 4, 22, 200, 46, kBtnSlice, false);
     drawFrame(c, s.who, false, 4, 22, 200, 46);
     snprintf(buf, sizeof(buf), "%s%s%s SAVED", grade, grade[0] ? " " : "", entryNames[(int)entryKind(a.item)]);
@@ -50,7 +50,7 @@ void drawShortcuts(M5Canvas &c, const PlayScene &s) {
     else snprintf(buf,sizeof(buf),"+%d HAPPY  %+d ENERGY",a.points,a.energy);
     drawPx(c,16,48,buf,1,kPaper);
   }
-  if (a.session && s.energy.on && !a.receipt) {
+  if (a.session && s.energy.on && !a.receipt && meetsClip(c,{4,24,200,32})) {
     c.fillRectAlpha(138,24,66,14,170,kInk);
     snprintf(buf,sizeof(buf),"WEEK %d/%d",a.week,kWeekClimbDays);
     drawPx(c,139,27,buf,1,kPaper);
@@ -61,11 +61,11 @@ void drawShortcuts(M5Canvas &c, const PlayScene &s) {
     c.fillRectAlpha(4,40,200,16,170,kInk);
     drawPx(c,8,44,buf,1,kPaper);
   }
-  if (a.rest) {
+  if (a.rest && meetsClip(c,kRestShortcut)) {
     const Rect &r = kRestShortcut;
     drawRockButton(c,s.who,r.x,r.y,r.w,r.h,"BREAK TIMER",a.pressed == RestModeKey,kGood);
   }
-  if (a.retry) {
+  if (a.retry && meetsClip(c,kRetryShortcut)) {
     itemGrade(a.retryItem,grade,sizeof(grade));
     snprintf(buf,sizeof(buf),"RETRY %s",grade);
     const Rect &r = kRetryShortcut;
@@ -77,7 +77,7 @@ void drawShortcuts(M5Canvas &c, const PlayScene &s) {
       drawCenteredText(c,r.x,r.y+24+pressed,r.w,7,"PREV SESSION",1,kPaper);
     } else drawRockButton(c,s.who,r.x,r.y,r.w,r.h,buf,pressed,kName);
   }
-  if (a.session) {
+  if (a.session && meetsClip(c,kSessionShortcut)) {
     const Rect &r = kSessionShortcut;
     bool pressed = a.pressed == SessionKey;
     if (!a.startDay) {
@@ -589,5 +589,7 @@ void drawNavigation(M5Canvas &c, const PlayScene &s) {
   }
   ControlList buttons;
   menuControls(buttons);
-  for (int i = 0; i < buttons.count; ++i) menuButton(c,buttons.buttons[i]);
+  for (int i = 0; i < buttons.count; ++i) {
+    if (meetsClip(c,buttons.buttons[i].box)) menuButton(c,buttons.buttons[i]);
+  }
 }

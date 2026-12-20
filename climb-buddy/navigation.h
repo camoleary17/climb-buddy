@@ -321,7 +321,7 @@ inline void menuControls(ControlList &c) {
       c.footer(BackKey, HomeKey, HistoryKey);
       break;
     case kOverlayClock:
-      for (int i = 0; i < 6; ++i) c.add(FieldKey+i, {16+i%3*97,45+i/3*44,93,41});
+      for (int i = 0; i < 6; ++i) c.add(FieldKey+i, clockFieldRect(i));
       c.add(MinusKey, {16,133,141,44});
       c.add(PlusKey, {163,133,141,44});
       c.footer(needClock ? NoKey : BackKey, needClock ? NoKey : HomeKey, SaveKey);
@@ -332,5 +332,16 @@ inline void menuControls(ControlList &c) {
       if (listPages()>1) c.footer(BackKey,PrevKey,NextKey);
       else c.footer(BackKey,HomeKey,HistoryKey);
       break;
+  }
+}
+
+// Only called while the page layout is unchanged. A slide-off or a new
+// touch owner must also restore the previously pressed button.
+inline void addControlDamage(Damage &damage, int before, int after) {
+  ControlList controls;
+  menuControls(controls);
+  for (int i = 0; i < controls.count; ++i) {
+    const MenuButton &button = controls.buttons[i];
+    if (button.key == before || button.key == after) addDamage(damage, button.box);
   }
 }

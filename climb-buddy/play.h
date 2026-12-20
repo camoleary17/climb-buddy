@@ -7,6 +7,7 @@
 #include "characters.h"
 #include "energy.h"
 #include "motion.h"
+#include "rest_games.h"
 #include "rewards.h"
 #include "trace.h"
 #include "generated/ui_art.h"
@@ -101,6 +102,12 @@ bool meetsClip(M5Canvas &canvas, const Rect &r) {
   int32_t x, y, w, h;
   canvas.getClipRect(&x, &y, &w, &h);
   return !rectEmpty(clipRect(r, {x, y, w, h}));
+}
+
+bool clipInside(M5Canvas &canvas, const Rect &r) {
+  int32_t x, y, w, h;
+  canvas.getClipRect(&x, &y, &w, &h);
+  return x >= r.x && y >= r.y && x+w <= r.x+r.w && y+h <= r.y+r.h;
 }
 
 const char *kMonthNames[] = {
@@ -935,9 +942,13 @@ Rect zzzRect(const Zzz &zzz) {
 
 struct ClockSheet {
   When when;
-  ClockControl down;
+  ClockField selected;
   bool neverSet;
 };
+
+Rect clockFieldRect(int index) {
+  return {16 + index%3*97, 45 + index/3*44, 93, 41};
+}
 
 struct StatusBar {
   int happiness;
@@ -953,10 +964,16 @@ struct ButtonBar {
   BarButton pressed;
 };
 
+struct StickSheet {
+  int markerX, ledge, flight;
+  RestBreak::Motion motion;
+};
+
 struct Overlay {
   int kind;
+  int pressed;
   int seconds;
-  int markerX;
+  StickSheet stick;
   bool quiet;
   ClockSheet clock;
   StatsSheet stats;
@@ -1679,10 +1696,10 @@ void drawPlay(M5Canvas &canvas, const PlayScene &scene) {
     drawPop(canvas, scene.pop);
   }
   drawLevelUp(canvas, scene.who, scene.levelUp, gearRect(scene.actor, scene.gear));
-  if (scene.undo.on) {
+  if (scene.undo.on && meetsClip(canvas,kUndoRect)) {
     drawChip(canvas, scene.who, scene.undo);
   }
-  if (scene.energy.on) {
+  if (scene.energy.on && meetsClip(canvas,kEnergyRect)) {
     drawEnergyGauge(canvas, scene.energy);
   }
   if (clipInPlayfield(canvas, scene)) {
@@ -1821,19 +1838,34 @@ void addEnergyDamage(Damage &damage, const PlayScene &was, const PlayScene &now)
   }
 }
 
+void addControlDamage(Damage &damage, int before, int after);
+void addStickDamage(Damage &damage, int who, const StickSheet &before, const StickSheet &after);
+
+void addClockDamage(Damage &damage, const ClockSheet &a, const ClockSheet &b) {
+  const When &x = a.when, &y = b.when;
+  // A month or year change can also clamp the day.
+  const bool changed[] = {hourTo12(x.hour) != hourTo12(y.hour), x.minute != y.minute,
+                          hourIsPm(x.hour) != hourIsPm(y.hour), x.month != y.month,
+                          x.day != y.day, x.year != y.year};
+  for (int i = 0; i < 6; ++i) {
+    if (changed[i] || ((int)a.selected == i) != ((int)b.selected == i))
+      addDamage(damage, clockFieldRect(i));
+  }
+}
+
 void addPlayDamage(Damage &damage, const PlayScene &was, const PlayScene &now) {
   if (was.overlay.kind != kOverlayNone || now.overlay.kind != kOverlayNone) {
+    const Overlay &a = was.overlay, &b = now.overlay;
     if (was.overlay.kind != now.overlay.kind || was.revision != now.revision ||
         was.backdrop != now.backdrop || was.who != now.who ||
-        !sameStatus(was.status, now.status) || was.energy.level != now.energy.level) {
+        (b.kind == kOverlayClock ? a.clock.neverSet != b.clock.neverSet : !sameStatus(was.status, now.status)) ||
+        was.energy.level != now.energy.level) {
       addDamage(damage, kWholeScreen);
     } else {
-      const Overlay &a = was.overlay, &b = now.overlay;
+      if (a.pressed != b.pressed) addControlDamage(damage, a.pressed, b.pressed);
+      if (b.kind == kOverlayClock) addClockDamage(damage, a.clock, b.clock);
       if (b.kind == kOverlayGame) addGameDamage(damage, a.game, b.game);
-      if (a.markerX != b.markerX) {
-        addDamage(damage, {a.markerX-4,156,9,26});
-        addDamage(damage, {b.markerX-4,156,9,26});
-      }
+      if (b.stick.markerX) addStickDamage(damage, now.who, a.stick, b.stick);
       if (a.seconds != b.seconds) {
         if (b.kind == kTraining) {
           addDamage(damage, {28,84,264,65}); // clock and progress bar
