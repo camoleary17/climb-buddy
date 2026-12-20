@@ -63,7 +63,7 @@ void drawShortcuts(M5Canvas &c, const PlayScene &s) {
   }
   if (a.rest) {
     const Rect &r = kRestShortcut;
-    drawRockButton(c,s.who,r.x,r.y,r.w,r.h,"REST",a.pressed == RestModeKey,kGood);
+    drawRockButton(c,s.who,r.x,r.y,r.w,r.h,"BREAK TIMER",a.pressed == RestModeKey,kGood);
   }
   if (a.retry) {
     itemGrade(a.retryItem,grade,sizeof(grade));
@@ -93,7 +93,7 @@ void drawShortcuts(M5Canvas &c, const PlayScene &s) {
   }
 }
 
-const char *const protocolTitles[] = {"REPEATERS","4X4","10S HANGS","ARC"};
+const char *const protocolTitles[] = {"REPEATERS","4X4","10S HANGS","ARC","WARM-UP"};
 inline void workoutTime(char *text, size_t size, uint32_t seconds) {
   if (seconds >= 3600)
     snprintf(text,size,"%u:%02u:%02u",unsigned(seconds/3600),unsigned(seconds/60%60),unsigned(seconds%60));
@@ -138,7 +138,7 @@ inline const char *keyText(int key) {
     case StatsPageKey: return nav.statsPage ? "RECORD" : "PYRAMID";
     case ExportKey: return "EXPORT";
     case PlaceKey: return history.sessions[history.open].mark & kHistOutdoor ? "CRAG" : "GYM";
-    case LogWorkoutKey: return "LOG WORKOUT";
+    case LogWorkoutKey: return workout.warmUp() ? "LOG WARM-UP" : "LOG WORKOUT";
     case ShorterKey: return "-";
     case LongerKey: return "+";
     case PauseKey: return workout.paused ? "RESUME" : "PAUSE";
@@ -219,6 +219,16 @@ inline void menuButton(M5Canvas &c, const MenuButton &btn) {
     drawCenteredText(c,x+36,y+35,98,7,line,1,accent);
     return;
   }
+  if (overlay == kActivities && k == RestModeKey) {
+    center("BREAK TIMER",y+13,kPaper);
+    center("TIMER + GAMES",y+36,kGood);
+    return;
+  }
+  if (k == PlaceKey) {
+    center(keyText(k),y+10,kName);
+    center(history.sessions[history.open].mark & kHistOutdoor ? "SLEEP 5M" : "SLEEP 90S",y+25,kPaper);
+    return;
+  }
   if (k >= ActivityKey && k < RowKey) {
     int n = k-ActivityKey;
     if (overlay == kChangeActivity) {
@@ -229,7 +239,7 @@ inline void menuButton(M5Canvas &c, const MenuButton &btn) {
     LogKind kind = (LogKind)((int)LogKind::WarmUp+n);
     int gain = std::min(logGain(kind),std::min(kDailyCap-pet.progress.gained,100-pet.happiness));
     int delta = std::max(-pet.energy.level,std::min(100-pet.energy.level,energyChange(kind)));
-    center(activityNames[n],y+13,kPaper);
+    center(n == 3 ? "LOG REST" : n == 0 ? "WARM-UP >" : "TRAINING >",y+13,kPaper);
     menuIcon(c,x+18,y+34,Heart,1);
     menuIcon(c,x+72,y+33,Bolt,1);
     snprintf(line,sizeof(line),"+%d",gain);
@@ -399,12 +409,18 @@ void drawNavigation(M5Canvas &c, const PlayScene &s) {
     case kLimits:
       name = "HISTORY";
       snprintf(extra,sizeof(extra),"%d/%d BYTES",historyUsed(history),kHistBytes);
-      mid("UP TO 30 SESSIONS",57,kName);
-      mid("LONGER LOGS LEAVE LESS ROOM",79,kPaper);
-      mid("OLDEST SESSIONS DROP WHEN FULL",101,kPaper);
+      mid("UP TO 30 SESSIONS",51,kName);
+      mid("OLDEST SESSIONS DROP WHEN FULL",71,kPaper);
       snprintf(buf,sizeof(buf),"OPEN SESSION  %d/255",openEntries(history));
-      mid(buf,130,kName);
-      mid("LOG 256 STARTS A NEW SESSION",153,kPaper);
+      mid(buf,91,kName);
+      mid("LOG 256 STARTS A NEW SESSION",111,kPaper);
+      mid("EXPORT VIA USB AT 115200 BAUD",134,kGood);
+      if (nav.exported < 0) mid(nav.exported == -1 ? "OPEN SERIAL MONITOR FIRST" : "WRITE FAILED / TRY AGAIN",155,kWarn);
+      else {
+        snprintf(buf,sizeof(buf),"SENT %d SESSION%s / %d CLIMB%s",history.count,history.count==1?"":"S",
+                 nav.exported,nav.exported==1?"":"S");
+        mid(buf,155,kGood);
+      }
       break;
     case kOverlayLog:
     case kMore:
@@ -416,6 +432,12 @@ void drawNavigation(M5Canvas &c, const PlayScene &s) {
       snprintf(extra,sizeof(extra),"ENTRY #%d",nav.entry+1);
       break;
     case kActivities:
+      if (nav.restHint) {
+        name = "NEED A REST?";
+        mid("BREAK TIMER STARTS A COUNTDOWN",60,kPaper);
+        mid("LOG REST RESTORES ENERGY",82,kGood);
+        break;
+      }
       name = "ACTIVITIES";
       snprintf(extra,sizeof(extra),"TODAY +%d/%d",pet.progress.gained,kDailyCap);
       accent = pet.progress.gained == kDailyCap ? kName : kPaper;
@@ -549,11 +571,12 @@ void drawNavigation(M5Canvas &c, const PlayScene &s) {
       const char *tips[][3] = {
         {"SESSION","REOPEN VIA HISTORY UNTIL","THE NEXT LOG LOCKS IT."},
         {"RETRY","RETRY LOGS YOUR LAST GRADE.","ATTEMPT LETS YOU PICK A GRADE."},
-        {"REST","REST GIVES UP TO 60 ENERGY.","2 REST DAYS PROTECTED PER WEEK."},
+        {"REST","LOG REST GIVES UP TO 60 ENERGY.","2 REST DAYS PROTECTED PER WEEK."},
+        {"BREAKS","TIMER + GAMES DO NOT LOG REST.","ATTEMPT BUZZES AFTER 3 MIN."},
         {"HAPPINESS","EARN UP TO 100 HAPPY PER DAY.","LOGS STILL COUNT AT THE LIMIT."}
       };
       name = "HELP";
-      snprintf(extra,sizeof(extra),"%d OF 4",nav.tip+1);
+      snprintf(extra,sizeof(extra),"%d OF 5",nav.tip+1);
       menuIcon(c,144,54,Book,3);
       for (int i=0;i<3;++i) mid(tips[nav.tip][i],100+23*i,i?kPaper:kName);
       break;

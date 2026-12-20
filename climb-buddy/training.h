@@ -1,7 +1,8 @@
 #pragma once
 #include <stdint.h>
+#include <algorithm>
 
-enum class Protocol : uint8_t { Repeaters, FourByFour, Hangs, Arc };
+enum class Protocol : uint8_t { Repeaters, FourByFour, Hangs, Arc, WarmUp };
 enum class WorkoutPage { Choose, Setup, Sets, Ready, Work, Rest, Recovery, Done, Records, Detail };
 
 struct WorkoutPreset {
@@ -37,6 +38,13 @@ struct Workout : WorkoutPreset {
   uint32_t phaseStart = 0, pausedAt = 0, startedAt = 0;
   bool paused = false;
 
+  // Warm-ups use the timer, but stay a distinct activity in the session.
+  int warmSeconds = 300;
+  bool warmUp() const { return protocol == Protocol::WarmUp; }
+  int warmStage() const {
+    if (!warmUp() || page != WorkoutPage::Work || !phaseSeconds) return -1;
+    return std::min(2,3 * (phaseSeconds-seconds) / phaseSeconds);
+  }
   bool circuit() const { return protocol == Protocol::FourByFour; }
   bool active() const {
     return page == WorkoutPage::Ready || page == WorkoutPage::Work ||
@@ -49,6 +57,7 @@ struct Workout : WorkoutPreset {
     return 1;
   }
   int duration() const {
+    if (warmUp()) return warmSeconds;
     if (circuit()) return setRest;
     if (protocol == Protocol::Arc) return arcSeconds;
     if (protocol == Protocol::Hangs) return 6*10 + 5*120;
@@ -85,18 +94,21 @@ struct Workout : WorkoutPreset {
     page = WorkoutPage::Setup;
   }
   int step() const {
+    if (warmUp()) return 60;
     if (circuit()) return 30;
     if (protocol == Protocol::Arc) return 300;
     return 10;
   }
   bool canAdjust(int direction) const {
     int value = duration() + direction*step();
+    if (warmUp()) return value >= 60 && value <= 1200;
     if (circuit()) return value >= 30 && value <= 600;
     if (protocol == Protocol::Arc) return value >= 300 && value <= 2700;
     return protocol == Protocol::Repeaters && value >= 10 && value <= 600;
   }
   void adjust(int direction) {
     if (!canAdjust(direction)) return;
+    if (warmUp()) { warmSeconds += direction*step(); return; }
     uint16_t &value = circuit() ? setRest : protocol == Protocol::Arc ? arcSeconds : repeaterSeconds;
     value += direction*step();
   }
@@ -161,7 +173,7 @@ struct Workout : WorkoutPreset {
           rep = 1;
         }
         if (page == WorkoutPage::Rest) ++rep;
-        int length = protocol == Protocol::Arc ? arcSeconds : protocol == Protocol::Hangs ? 10 : 7;
+        int length = warmUp() || protocol == Protocol::Arc ? duration() : protocol == Protocol::Hangs ? 10 : 7;
         phase(WorkoutPage::Work,length,at);
       }
     }

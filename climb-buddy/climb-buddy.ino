@@ -199,10 +199,13 @@ StatsBoard currentStatsBoard() {
   int together = p.growth.bornYmd != 0 && p.progress.ymd != 0 ? daysBetween(p.growth.bornYmd, p.progress.ymd) + 1 : 1;
   const Stats &s = p.stats;
   return {p.growth.stage, p.growth.loggedDays, together < 1 ? 1 : together, s.totalAttempts + s.totalSends, s.totalSends,
-          s.streak, s.bestStreak, s.weekGain, s.bestWeek, nav.statsPage};
+          s.streak, s.bestStreak, s.weekGain, s.bestWeek, nav.statsPage ? nav.page+1 : 0};
 }
 
+// All history mutations pass through remember(), including failed saves.
+bool shortcutsDirty = true;
 void remember() {
+  shortcutsDirty = true;
   pendingPet = !savePet(pet, world);
   if (!pendingPet) nav.saveReason = "PROGRESS";
 }
@@ -283,7 +286,7 @@ void logAct(LogKind kind, int decision) {
   if (got > 0) startPop(flash ? kPopFlash : best ? kPopBest : kPopPoints, got, kind == LogKind::Send ? 2 : 1);
   else if (logGain(kind)) startPop(kPopMax,0,1);
   else popStart = {};
-  if (kind == LogKind::Attempt && !circuitClimb) armRest(millis());
+  if (kind == LogKind::Attempt && !circuitClimb) armRest(millis(), openEntries(history)-1);
   else if (kind == LogKind::Send || nav.autoSplit || decision == NewSessionKey) cancelRest();
   startLevelUp(undoTo.growth.stage, pet.growth.stage, millis(), characterIndex, act);
   nav.saveReason = entryNames[(int)kind];
@@ -333,6 +336,16 @@ void openGrade(bool send) {
 
 void revise(int replacement) {
   readRtc();
+  if (replacement == openItem(nav.entry)) {
+    nav.editing = false;
+    overlay = kEntries;
+    return;
+  }
+  if (restTimer.armed) {
+    if (nav.entry == restTimer.entry && (replacement < 0 || entryKind(replacement) != LogKind::Attempt))
+      cancelRest();
+    else if (replacement < 0 && nav.entry < restTimer.entry) --restTimer.entry;
+  }
   snapshotUndo(true);
   if (reviseEntry(history, pet, nav.entry, replacement)) {
     endLevelUp();
@@ -369,7 +382,7 @@ void backFromMenu() {
     case kOverlayClock: cancelClock(); break;
     case kMoveDates: overlay = kOverlayClock; break;
     case kLimits: overlay = kOverlayHistory; break;
-    case kActivities: overlay = nav.restHint ? kOverlayNone : kOverlayLog; break;
+    case kActivities: overlay = nav.restHint ? kOverlayNone : kOverlayLog; nav.restHint = false; break;
     case kMore: case kOverlayStats: overlay = kOverlayLog; break;
     case kSettings: case kHelp: overlay = kMore; break;
     case kOverlaySummary: overlay = nav.sessionBack; break;
@@ -438,7 +451,8 @@ void trainingAction(int key, uint32_t now) {
   }
   switch (key) {
     case BackKey:
-      if (w.page == WorkoutPage::Choose) overlay = kActivities;
+      if (w.page == WorkoutPage::Choose || (w.warmUp() && w.page == WorkoutPage::Setup)) overlay = kActivities;
+      else if (w.warmUp()) w.page = WorkoutPage::Setup;
       else if (w.page == WorkoutPage::Detail) w.page = WorkoutPage::Records;
       else if (w.page == WorkoutPage::Sets) w.page = WorkoutPage::Setup;
       else w.page = WorkoutPage::Choose;
@@ -460,10 +474,12 @@ void trainingAction(int key, uint32_t now) {
     case PauseKey: w.togglePause(now); break;
     case StopWorkoutKey:
       w.paused = false;
-      w.page = WorkoutPage::Choose;
+      w.page = w.warmUp() ? WorkoutPage::Setup : WorkoutPage::Choose;
       break;
     case SkipRestKey: w.phase(WorkoutPage::Work,0,now); trainingCue = true; break;
-    case QuickLogKey: case LogWorkoutKey: logAct(LogKind::Training,NoKey); break;
+    case QuickLogKey: case LogWorkoutKey:
+      logAct(w.warmUp() ? LogKind::WarmUp : LogKind::Training,NoKey);
+      break;
     case AttemptKey: case SendKey:
       gradeRope = false;
       pendingGrade = kGradeSkip;
@@ -511,8 +527,9 @@ void menuAction(int key) {
     int index = key-ActivityKey;
     LogKind kind = (LogKind)((int)LogKind::WarmUp+index);
     if (overlay == kChangeActivity) revise(40 + index);
-    else if (kind == LogKind::Training) {
-      workout.page = WorkoutPage::Choose;
+    else if (kind == LogKind::Training || kind == LogKind::WarmUp) {
+      workout.protocol = kind == LogKind::WarmUp ? Protocol::WarmUp : Protocol::Repeaters;
+      workout.page = workout.warmUp() ? WorkoutPage::Setup : WorkoutPage::Choose;
       overlay = kTraining;
     }
     else logAct(kind, NoKey);
@@ -537,11 +554,16 @@ void menuAction(int key) {
     case HelpKey: nav.tip = 0; overlay = kHelp; break;
     case ClimberKey: openCave(); break;
     case StatsKey: nav.statsPage = 0; overlay = kOverlayStats; break;
-    case StatsPageKey: nav.statsPage ^= 1; break;
-    case ExportKey: exportToSerial(history); break;
+    case StatsPageKey:
+      nav.statsPage ^= 1;
+      nav.page = 0;
+      if (nav.statsPage) countGradeSends(history,sendsByGrade);
+      break;
+    case ExportKey: nav.exported = exportToSerial(history); break;
     case PlaceKey:
       if (historyFlipOutdoor(history)) {
-        closeUndo();
+        // The first entry has no previous location to preserve.
+        if (undoSaved && openEntries(history) > 1) historyFlipOutdoor(undoHistory);
         nav.saveReason = "LOCATION";
         remember();
       }
@@ -583,7 +605,7 @@ void menuAction(int key) {
         }
       }
       break;
-    case LimitsKey: overlay = kLimits; break;
+    case LimitsKey: nav.exported = -1; overlay = kLimits; break;
     case UndoKey:
       readRtc();
       if (nav.corrected && undoOpen(millis())) undo();
@@ -649,7 +671,7 @@ void menuAction(int key) {
     case DeleteKey: revise(-1); break;
     case PrevKey: changePage(listPage() ? -1 : listPages()-1); break;
     case NextKey:
-      if (overlay == kHelp) nav.tip = (nav.tip+1)%4;
+      if (overlay == kHelp) nav.tip = (nav.tip+1)%5;
       else changePage(listPage()+1 == listPages() ? -listPage() : 1);
       break;
     case AttemptKey: case SendKey: gradeSend = key == SendKey; break;
@@ -774,14 +796,19 @@ void saveClock(bool moveDates) {
   if (day != today) {
     closeUndo();
     // Relabel the saved day without adding decay on a later correction.
-    if (openEntries(history) > history.journal.first) {
+    // The latest closed session is still editable. Shift its reward
+    // timeline too, without changing its displayed activity dates.
+    int entries = openEntries(history);
+    bool closed = canReopen(history, int(history.count)-1);
+    if (closed) entries = history.sessions[history.count-1].kept;
+    if (entries > history.journal.first) {
       int delta = daysBetween(pet.progress.ymd,day);
       Journal &j = history.journal;
       auto shifted = [delta](int old) { return std::max(0, old+delta); };
       relabel(j.initial,ymdSince2020(shifted(daysSince2020(j.initial.progress.ymd))));
-      for (int i=j.first; i<openEntries(history); ++i) {
+      for (int i=j.first; i<entries; ++i) {
         j.dates[i] = shifted(j.dates[i]);
-        if (moveDates) history.activityDates[i] = shifted(history.activityDates[i]);
+        if (!closed && moveDates) history.activityDates[i] = shifted(history.activityDates[i]);
       }
       updateActivityRange(history);
     }
@@ -889,6 +916,7 @@ Held heldAt(int x, int y) {
     ControlList buttons;
     menuControls(buttons);
     h.index = buttons.at(x,y);
+    if (overlay == kChangeActivity && h.index == ActivityKey + (openItem(nav.entry)-40)) return {};
     if (h.index == MinusKey || h.index == PlusKey) {
       h.part = HeldPart::Clock;
       const auto &step = kClockSteppers[(int)nav.field];
@@ -999,7 +1027,14 @@ Scene buildScene(uint32_t now) {
   play.who = characterIndex;
   // Staged first, so what sits by the head can make room for it.
   play.gear = gearFor(characterIndex, shownStage(pet.growth.stage, now));
-  stageClimber(play, characterIndex, pet.happiness, now, tired(pet.energy));
+  if (overlay == kOverlayNone) {
+    stageClimber(play, characterIndex, pet.happiness, now, tired(pet.energy));
+  } else {
+    // Sheets only use the backdrop. Settle the action without posing hidden sprites.
+    settleAction(characterIndex,now);
+    int mood = gAct == kActIdle || gAct == kActPet ? moodFromHappiness(pet.happiness) : kMoodHappy;
+    play.backdrop = kCharacters[characterIndex].backgrounds[mood];
+  }
   stagePresence(play, now);
   play.levelUp = levelUpAt(now);
   // The level-up banner covers the gauge's corner, and a tired climber's
@@ -1023,7 +1058,7 @@ Scene buildScene(uint32_t now) {
   // Read the power controller at most once a second, never on every animation frame.
   static uint32_t batteryAt = 0;
   static int battery = -1;
-  if (!batteryAt || now-batteryAt >= 1000) {
+  if (overlay == kOverlayNone && (!batteryAt || now-batteryAt >= 1000)) {
     batteryAt = now;
     battery = M5.Power.getBatteryLevel();
   }
@@ -1033,6 +1068,11 @@ Scene buildScene(uint32_t now) {
   play.overlay.kind = overlay;
   When when = {clockYear, clockMonth, clockDay, clockHour, clockMinute};
   play.revision = nav.revision;
+  if (restOverlay(overlay)) {
+    play.overlay.seconds = restMode.seconds;
+    play.overlay.quiet = restMode.page == RestPage::Quiet;
+    if (restMode.page == RestPage::Stick) play.overlay.markerX = restMode.markerX();
+  } else if (overlay == kTraining) play.overlay.seconds = workout.seconds;
   if (overlay == kOverlayNone && !play.call.on) {
     Shortcuts &a = play.shortcuts;
     a.pressed = held.part == HeldPart::Menu ? held.index : NoKey;
@@ -1044,16 +1084,22 @@ Scene buildScene(uint32_t now) {
     a.entries = sessionCount();
     a.attempts = pet.progress.attempts;
     a.sends = pet.progress.sends;
-    a.week = weekClimbCount(history,pet.progress.ymd).count;
-    a.lastClimb = kGradeUnset;
-    if (a.attempts || a.sends) {
+    static int week, retry;
+    static uint8_t last;
+    if (shortcutsDirty) {
+      week = weekClimbCount(history,pet.progress.ymd).count;
+      retry = retryIndex();
+      last = kGradeUnset;
       for (int i=history.climbCount-1; i>=0; --i) {
         if (!isActivity(history.climbs[i])) {
-          a.lastClimb = history.climbs[i];
+          last = history.climbs[i];
           break;
         }
       }
+      shortcutsDirty = false;
     }
+    a.week = week;
+    a.lastClimb = a.attempts || a.sends ? last : kGradeUnset;
     a.startDay = openEntries(history) ? ymdSince2020(history.sessions[history.open].start) : 0;
     if (play.levelUp.on) {
       a.receipt = false;
@@ -1064,7 +1110,7 @@ Scene buildScene(uint32_t now) {
       play.energy.on = false;
     }
     if (options.retry) {
-      int index = retryIndex();
+      int index = retry;
       a.retry = index >= 0;
       if (a.retry) {
         a.retryItem = history.climbs[index];
@@ -1353,7 +1399,17 @@ void stepRestMode(uint32_t now) {
   if (restOverlay(overlay) && restMode.running() && ((int32_t)(now-nextFrameAt) >= 0 ||
                         now-restMode.startAt >= uint32_t(restMode.total)*1000)) {
     RestPage before = restMode.page;
-    if (restMode.tick(now)) ++nav.revision;
+    int seconds = restMode.seconds;
+    auto motion = restMode.motion;
+    if (restMode.tick(now)) {
+      // Aiming and plain countdowns only move the marker or change digits.
+      // The footer changes when a new game/extension becomes available.
+      bool aim = before == RestPage::Stick && motion == RestBreak::Aim && restMode.motion == motion;
+      if (before != restMode.page || (before == RestPage::Stick && !aim) ||
+          before == RestPage::Recall || before == RestPage::Pairs ||
+          (seconds > 10 && restMode.seconds <= 10) || (seconds > 570 && restMode.seconds <= 570))
+        ++nav.revision;
+    }
     if (before != restMode.page) {
       // A finger on a game must lift before it can operate the new footer.
       held = {};
@@ -1394,12 +1450,13 @@ void stepTraining(uint32_t now) {
   }
   if (overlay != kTraining) return;
   WorkoutPage before = workout.page;
+  int warmStage = workout.warmStage();
   bool manual = trainingCue;
   trainingCue = false;
   if (!workout.tick(now) && !manual) return;
-  ++nav.revision;
   nextFrameAt = now;
-  bool transition = before != workout.page || manual;
+  bool transition = before != workout.page || manual || warmStage != workout.warmStage();
+  if (transition) ++nav.revision;
   if (transition && (workout.circuit() || workout.page == WorkoutPage::Done)) {
     // Never release a held SKIP onto SEND or PAUSE onto a new footer.
     held = {};
@@ -1548,6 +1605,7 @@ bool stepPresence(uint32_t now) {
   }
   wakeTouchDown = wakeTouchDown && touching;
   if (presence == Presence::Asleep) {
+    if (restTimer.pulsing && !landed && !wokeByTouch) return false;
     // The date may have turned while the board slept.
     if (screen == Screen::Play && !clockDraft() && !savePending()) {
       readRtc();
@@ -1746,9 +1804,12 @@ bool handleTouch(uint32_t now) {
   bool adjustWorkout = overlay == kTraining && held.part == HeldPart::Menu && workoutStepper(held.index);
   if ((int32_t)(now - clockRepeatAt) >= 0 &&
       (adjustWorkout || (held.part == HeldPart::Clock && isStepper(held.clock)))) {
-    if (adjustWorkout) trainingAction(held.index,now);
-    else applyClock(held.clock);
-    held.repeating = true;
+    if (adjustWorkout) {
+      trainingAction(held.index,now);
+      // At the limit the stepper disappears. Disarm this finger immediately.
+      if (!sameHeld(heldAt(owner->x,owner->y),held)) held = {};
+    } else applyClock(held.clock);
+    held.repeating = holding(held);
     clockRepeatAt = now + kClockRepeatMs;
     acted = true;
   }
@@ -1767,7 +1828,8 @@ void loop() {
   stepTraining(millis());
   bool changed = stepPresence(millis()) && handleTouch(millis());
   if (presence == Presence::Asleep) {
-    sleepNow();
+    if (restTimer.pulsing) delay(1);
+    else sleepNow();
     return;
   }
   if (changed) ++nav.revision;

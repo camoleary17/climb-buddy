@@ -64,7 +64,7 @@ std::vector<Scenario> qaCases(void)
   };
   const std::vector<Action> sessionLogs = {
     wait(500), tap("attempt"), wait(300), tap("attempt"), wait(300), tap("send"), wait(300),
-    tap("log"), wait(300), tap("log.warmup"), wait(300), tap("log"), wait(300), tap("log.rest"), wait(1000),
+    tap("log"), wait(300), tap("log.warmup"), wait(200), tapLabel("QUICK LOG"), wait(300), tap("log"), wait(300), tap("log.rest"), wait(1000),
   };
   const std::vector<Action> nextDay = {setRtc(2026, 12, 5, 9, 0), reboot(), wait(500)};
   const std::vector<Action> undoDoesNothing = {
@@ -120,19 +120,19 @@ std::vector<Scenario> qaCases(void)
       tap("menu.activities"), wait(150), slide("log.training", "log.rest"), wait(300), expectText("BACK"), expectText("+0/100"), expectNvs("happy",50),
     }})},
     {"log-sheet-shows-four-tiles-with-their-points", kip, join({{wait(500)}, openLog, {
-      expectText("MENU"), tap("menu.activities"), wait(200), expectText("ACTIVITIES"), expectText("WARM-UP TRAINING"),
-      expectText("+3 -5 +5 -25"), expectText("ENDURANCE REST"), expectText("+5 -30 +0 +0"), expectText("TODAY +0/100"),
+      expectText("MENU"), tap("menu.activities"), wait(200), expectText("ACTIVITIES"), expectText("WARM-UP > TRAINING >"),
+      expectText("+3 -5 +5 -25"), expectText("BREAK TIMER LOG REST"), expectNoText("ENDURANCE"), shot("activities"), expectText("+0 +0"), expectText("TODAY +0/100"),
     }})},
     {"log-tiles-add-their-points", kip, join({{wait(500)}, openLog, {
-      tap("log.warmup"), wait(300), expectText("+3"), expectText("HAPPY 53"), expectNvs("dW", 1),
+      tap("log.warmup"), wait(200), tapLabel("QUICK LOG"), wait(300), expectText("+3"), expectText("HAPPY 53"), expectNvs("dW", 1),
     }, openLog, {
       tap("log.training"), wait(200), tapLabel("QUICK LOG"), wait(300), expectText("+5"), expectText("HAPPY 58"), expectNvs("dT", 1),
     }, openLog, {
-      tap("log.endurance"), wait(300), expectText("+5"), expectText("HAPPY 63"), expectNvs("dE", 1),
+      tap("break.timer"), wait(300), expectText("START REST"), expectNvs("dE",0), tapLabel("BACK"), wait(200), tapLabel("HOME"), wait(200),
     }, openLog, {
-      tap("log.rest"), wait(300), expectText("REST SAVED"), expectText("HAPPY 63"), expectNvs("dR", 1), wait(1000),
+      tap("log.rest"), wait(300), expectText("REST SAVED"), expectText("HAPPY 58"), expectNvs("dR", 1), wait(1000),
     }, openLog, {
-      expectText("+13/100"),
+      expectText("+8/100"),
     }})},
     {"menu-footer-has-no-hidden-climb-actions", kip, join({{wait(500)}, openLog, {
       expectText("BACK HISTORY CLIMBER"), expectNoText("ATTEMPT"), expectNoText("SEND"),
@@ -516,7 +516,7 @@ std::vector<Scenario> qaCases(void)
       tapLabel("END REST"), wait(300), expectBuzz(false), expectNvs("happy",50), expectNvs("energy",100),
     }})},
     {"rest-shortcut-buzzes-twice-and-interrupts-game", kip, {
-      wait(500), tap("attempt"), wait(500), expectText("REST"), shot("shortcut"), tap("rest.break"), wait(200),
+      wait(500), tap("attempt"), wait(500), expectText("BREAK TIMER"), shot("shortcut"), tap("rest.break"), wait(200),
       tapLabel("-30 SEC"), wait(160), tapLabel("-30 SEC"), wait(160), tapLabel("-30 SEC"), wait(160),
       tapLabel("-30 SEC"), wait(160), tapLabel("-30 SEC"), wait(160), expectText("0:30"),
       tapLabel("START REST"), wait(200), tapLabel("GEAR PAIRS"), wait(29800), expectBuzz(true), expectTone(false),
@@ -549,11 +549,13 @@ std::vector<Scenario> qaCases(void)
       wait(500), tap("send"), wait(300), expectNvs("energy", 80), expectText("HAPPY 60"), expectNvs("happy", 60),
     }},
     {"a-warm-up-spends-5-training-25-and-endurance-30", kip, join({{wait(500)}, openLog, {
-      tap("log.warmup"), wait(1000), expectNvs("energy", 95),
+      tap("log.warmup"), wait(200), tapLabel("QUICK LOG"), wait(1000), expectNvs("energy", 95),
     }, openLog, {
       tap("log.training"), wait(200), tapLabel("QUICK LOG"), wait(1000), expectNvs("energy", 70),
     }, openLog, {
-      tap("log.endurance"), wait(1000), expectNvs("energy", 40), expectText("HAPPY 63"),
+      tap("log.training"), wait(200), tapLabel("QUICK LOG"), wait(300), tap("shortcut.session"), wait(200),
+      tapLabel("VIEW"), wait(200), tap("entry.first"), wait(200), tapLabel("CHANGE TYPE"), wait(200),
+      tapLabel("ENDURANCE"), wait(300), expectNvs("energy",40), expectNvs("happy",63),
     }})},
     {"a-logged-rest-brings-back-60-energy-up-to-100", kipWithEnergy(20), join({{wait(500)}, openLog, {
       tap("log.rest"), wait(1000), expectNvs("energy", 80),
@@ -697,7 +699,7 @@ std::vector<Scenario> qaCases(void)
     {"each-log-counts-toward-the-climbs-sends-and-logs", kip, join({{
       wait(500), tap("attempt"), wait(300), tap("attempt"), wait(300), tap("send"), wait(300),
     }, openLog, {
-      tap("log.warmup"), wait(1000), expectNvs("totalAttempts", 2), expectNvs("totalSends", 1), expectNvs("totalLogs", 4),
+      tap("log.warmup"), wait(200), tapLabel("QUICK LOG"), wait(1000), expectNvs("totalAttempts", 2), expectNvs("totalSends", 1), expectNvs("totalLogs", 4),
     }})},
     {"the-streak-grows-by-a-day-with-each-logged-day-in-a-row-and-waits-on-today", kip, {
       wait(500), tap("attempt"), wait(300), expectNvs("streak", 1),
@@ -845,7 +847,7 @@ std::vector<Scenario> qaCases(void)
   // and leaves the climber idling with the tired look 1.2 s later.
   std::vector<Scenario> levelUpWithEnergy = {
     {"the-gauge-and-the-tired-look-wait-for-the-level-up-banner", grown(1, 2, 0, {}, 30), join({{wait(500)}, openLog, {
-      tap("log.warmup"), wait(1500), expectText("LEVEL UP!"), expectNoText("ENERGY"), expectNoText("REST?"),
+      tap("log.warmup"), wait(200), tapLabel("QUICK LOG"), wait(1500), expectText("LEVEL UP!"), expectNoText("ENERGY"), expectNoText("REST?"),
       wait(2000), expectNoText("LEVEL UP!"), expectText("ENERGY 25"),
     }})},
   };
@@ -999,7 +1001,7 @@ std::vector<Scenario> qaCases(void)
       wait(500), tap("send"), wait(300), expectText("+10"), expectNoText("Z"), wait(10000), expectText("Z"), expectNvs("dS", 1),
     }},
     {"a-workout-wakes-the-sleeping-climber-and-a-rest-lets-it-sleep-on", kipAt2300, {
-      wait(500), expectText("Z"), tap("log"), wait(300), tap("log.warmup"), wait(300), expectText("+3"), expectNoText("Z"), wait(1500),
+      wait(500), expectText("Z"), tap("log"), wait(300), tap("log.warmup"), wait(200), tapLabel("QUICK LOG"), wait(300), expectText("+3"), expectNoText("Z"), wait(1500),
       expectText("Z"), tap("log"), wait(300), tap("log.rest"), wait(300), expectText("REST SAVED"), expectText("Z"),
     }},
     {"the-clock-sheet-keeps-the-scene-until-the-new-time-is-saved", kip, {
@@ -1330,7 +1332,7 @@ std::vector<Scenario> qaCases(void)
     expectText("VB"), expectText("V6"), expectNoText("V17"), v2NotGold,
   }})});
   cases.push_back({"a-warm-up-opens-an-activity-session", kip, {
-    wait(200), tap("log"), wait(200), tap("log.warmup"), wait(300),
+    wait(200), tap("log"), wait(200), tap("log.warmup"), wait(200), tapLabel("QUICK LOG"), wait(300),
     tap("log"), wait(200), tap("log.history"), wait(300),
     expectText("HISTORY"), expectText("NOW"), tapLabel("NOW"), wait(200), expectText("WARM-UP"),
   }});
@@ -1571,8 +1573,8 @@ std::vector<Scenario> qaCases(void)
     wait(250),expectNvs("sS",2),tap("shortcut.session"),wait(200),tap("summary.close"),wait(200),
     expectText("RETRY V4"),expectText("PREV SESSION"),
   }});
-  cases.push_back({"rest-prompt-opens-activities-before-logging",kipWithEnergy(30),{
-    wait(450),tapLabel("REST?"),wait(200),expectText("ACTIVITIES"),expectNvs("sR",0),shot("rest"),
+  cases.push_back({"rest-prompt-offers-timer-and-log-before-logging",kipWithEnergy(30),{
+    wait(450),tapLabel("REST?"),wait(200),expectText("NEED A REST?"),expectNvs("sR",0),shot("rest"),
     tap("sheet.back"),wait(200),expectText("REST?"),tapLabel("REST?"),wait(200),tapLabel("REST"),
     wait(300),expectNvs("sR",1),expectNvs("energy",90),
   }});
@@ -1758,6 +1760,62 @@ std::vector<Scenario> qaCases(void)
     expectNvs("workouts",0),expectNvs("sT",0),tapLabel("UNDO"),wait(300),
     expectNvs("workouts",1),expectNvs("sT",1),expectNvs("sS",12),
   }})});
+  cases.push_back({"clock-correction-retains-reopened-rewards",kip,join({{wait(400),tap("attempt.only"),wait(300),tapLabel("V1"),wait(300),
+    tap("shortcut.session"),wait(200),tap("summary.close"),wait(300),expectNvs("happy",52)},openClock,{
+    tap("clock.day+"),wait(200),tap("clock.day+"),wait(200),tap("clock.day+"),wait(200),tap("clock.day+"),wait(200),tap("clock.day+"),wait(200),
+    tap("clock.day+"),wait(200),tap("clock.day+"),wait(200),tap("clock.day+"),wait(200),tap("clock.day+"),wait(200),tap("clock.day+"),wait(200),
+    tap("clock.save"),wait(300),tap("sheet.home"),wait(300),reboot(),wait(300),expectNvs("ymd",20261214),expectNvs("happy",52),
+    tap("log"),wait(200),tap("log.history"),wait(200),tapLabel("DEC 4"),wait(300),tapLabel("REOPEN"),wait(300),
+    tapLabel("VIEW"),wait(300),tap("entry.first"),wait(200),tapLabel("EDIT CLIMB"),wait(200),expectText("KEEP"),
+    tapLabel("V2"),wait(400),expectText("V2"),expectNvs("happy",52),expectNvs("dA",1),expectNvs("energy",90),
+  }})});
+  cases.push_back({"pyramid-pages-reach-every-grade",kip,{
+    wait(400),tap("send.only"),wait(250),tapLabel("V0"),wait(300),tap("send.only"),wait(250),tapLabel("V1"),wait(300),tap("send.only"),wait(250),tapLabel("V2"),wait(300),tap("send.only"),wait(250),tapLabel("V3"),wait(300),
+    tap("log"),wait(300),tapLabel("PROGRESS"),wait(300),tapLabel("PYRAMID"),wait(300),
+    expectText("PAGE 1/2"),tapLabel("NEXT"),wait(300),expectText("PAGE 2/2"),shot("pyramid"),expectText("V3"),
+    tapLabel("PREV"),wait(300),expectText("V0"),tapLabel("RECORD"),wait(200),expectText("DAYS TOGETHER")
+  }});
+  cases.push_back({"stick-cost",kip,{
+    wait(400),tap("log"),wait(300),tap("menu.more"),wait(300),tapLabel("REST MODE"),wait(300),
+    tapLabel("START REST"),wait(300),tapLabel("STICK IT"),wait(500),expectText("TAP ON GREEN"),
+    label("aim"),wait(5000),label("switch"),tapLabel("JUST REST"),wait(500),expectText("TIME LEFT"),
+    label("quiet"),wait(5000),label("exit"),tapLabel("END REST"),wait(300)
+  }});
+
+  cases.push_back({"warm-up-guide-pause-complete-and-log",kipBeforeWrap,{
+    wait(400),tap("log"),wait(200),tap("log.warmup"),wait(300),expectText("5:00"),shot("warm-setup"),
+    tapLabel("-"),wait(200),tapLabel("-"),wait(200),tapLabel("-"),wait(200),tapLabel("-"),wait(200),
+    expectText("1:00"),tapLabel("START"),wait(5500),expectText("MOVE"),tapLabel("PAUSE"),wait(21500),
+    expectText("MOVE"),tapLabel("RESUME"),wait(20000),expectText("TRAVERSE"),shot("warm-guide"),
+    wait(20000),expectText("CLIMB EASY"),expectBuzz(true),wait(20000),expectText("WARM-UP DONE"),
+    expectBuzz(true),expectNvs("sW",0),tapLabel("LOG WARM-UP"),wait(300),expectNvs("sW",1),
+    expectNvs("workouts",0),expectNvs("happy",53),expectNvs("energy",95),
+    tap("undo"),wait(300),expectNvs("sW",0),expectNvs("happy",50)
+  }});
+  cases.push_back({"warm-up-stop-does-not-log",kip,{
+    wait(400),tap("log"),wait(200),tap("log.warmup"),wait(300),tapLabel("START"),wait(200),
+    tapLabel("PAUSE"),wait(200),tapLabel("STOP"),wait(200),expectText("QUICK LOG"),
+    tapLabel("BACK"),wait(300),expectText("ACTIVITIES"),expectNvs("totalLogs",0)
+  }});
+  cases.push_back({"unchanged-edit-and-location-preserve-undo",kip,{
+    wait(300),tap("attempt.only"),wait(300),tapLabel("V1"),wait(300),tap("send"),wait(300),
+    tap("shortcut.session"),wait(200),tapLabel("GYM"),wait(200),expectText("SLEEP 5M"),
+    tapLabel("VIEW"),wait(200),tap("entry.first"),wait(200),tapLabel("EDIT CLIMB"),wait(200),
+    tapLabel("KEEP"),wait(200),tapLabel("HOME"),wait(250),tap("undo"),wait(300),expectNvs("sS",0),
+    tap("shortcut.session"),wait(250),expectText("CRAG")
+  }});
+  for (bool remove : {false,true}) {
+    cases.push_back({remove?"deletion-cancels-attempt-buzz":"edit-to-send-cancels-attempt-buzz",kip,{
+      wait(400),tap("attempt"),wait(350),tap("shortcut.session"),wait(250),tapLabel("VIEW"),wait(200),
+      tap("entry.first"),wait(200),tapLabel(remove?"DELETE":"EDIT CLIMB"),wait(200),
+      tapLabel(remove?"DELETE":"SEND"),wait(200),tapLabel(remove?"HOME":"KEEP"),wait(300),
+      expectNvs("sA",0),wait(200000),expectBuzz(false)
+    }});
+  }
+  cases.push_back({"warm-up-hold-stops-at-minimum",kip,{
+    wait(400),tap("log"),wait(200),tap("log.warmup"),wait(200),hold("training.shorter",2700),
+    wait(200),expectText("1:00"),expectNvs("sW",0),tapLabel("+"),wait(200),expectText("2:00")
+  }});
   addHoldCases(cases);
   addBatteryCases(cases);
   addRestTimerCases(cases);

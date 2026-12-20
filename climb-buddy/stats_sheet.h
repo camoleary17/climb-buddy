@@ -152,42 +152,36 @@ void drawStatsGrowth(M5Canvas &canvas, int theme, const StatsBoard &board) {
   canvas.fillRect(bar.x, bar.y, filled, bar.h, kName);
 }
 
-// Row 0 names the tally SESSIONS, so the list is not read as a stretch of
-// days. The rows under it are one line per grade that has a send. Grades
-// that do not fit leave a last line N MORE. No sends at all says NO SENDS.
-void drawStatsPyramid(M5Canvas &canvas) {
-  static GradeSends sends;
-  countGradeSends(history, sends);
+// The history cannot change while the pyramid is open.
+static GradeSends sendsByGrade;
+const int kGradesPerPage = kStatsRows-1;
+void drawStatsPyramid(M5Canvas &canvas, int page) {
+  const GradeSends &sends = sendsByGrade;
   int filled = pyramidFilled(sends);
   char value[8];
   snprintf(value, sizeof(value), "%d", history.count);
   drawStatsCell(canvas, statsRowRect(0), "SESSIONS", value);
   if (filled == 0) {
     Rect row = statsRowRect(1);
-    drawCenteredText(canvas, row.x, row.y, row.w, row.h, "NO SENDS", 1, kPaper);
+    drawCenteredText(canvas, row.x, row.y, row.w, row.h, "NO GRADED SENDS", 1, kPaper);
     return;
   }
-  int slots = kStatsRows - 1;
-  int shown = filled;
-  bool more = false;
-  if (filled > slots) {
-    shown = slots - 1;
-    more = true;
-  }
+  int first = page*kGradesPerPage;
+  int shown = std::min(kGradesPerPage,filled-first);
   char name[8];
   for (int i = 0; i < shown; i++) {
     int count = 0;
-    if (!pyramidGrade(sends, i, name, sizeof(name), count)) {
+    if (!pyramidGrade(sends, first+i, name, sizeof(name), count)) {
       break;
     }
     snprintf(value, sizeof(value), "%d", count);
     drawStatsCell(canvas, statsRowRect(i + 1), name, value);
   }
-  if (more) {
-    char line[12];
-    snprintf(line, sizeof(line), "%d MORE", filled - shown);
-    Rect row = statsRowRect(kStatsRows - 1);
-    drawCenteredText(canvas, row.x, row.y, row.w, row.h, line, 1, kPaper);
+  if (filled > kGradesPerPage) {
+    char line[20];
+    snprintf(line,sizeof(line),"PAGE %d/%d",page+1,(filled+kGradesPerPage-1)/kGradesPerPage);
+    Rect row = statsRowRect(kStatsRows);
+    drawCenteredText(canvas,row.x,row.y,row.w,row.h,line,1,kPaper);
   }
 }
 
@@ -196,7 +190,7 @@ void drawStatsBoard(M5Canvas &canvas, int theme, const StatsBoard &board) {
   Rect first = statsRowRect(0);
   canvas.drawFastHLine(first.x, first.y - 3, first.w, scale565(themeFill(theme), 2, 3));
   if (board.page != 0) {
-    drawStatsPyramid(canvas);
+    drawStatsPyramid(canvas,board.page-1);
     return;
   }
   char value[16];

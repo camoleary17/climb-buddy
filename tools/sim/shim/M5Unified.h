@@ -401,7 +401,7 @@ namespace sim
   {
     static constexpr std::uint64_t sleep_no_timer = ~0ull;
     uint8_t vibration = 0;
-    uint32_t buzzes = 0;
+    uint32_t buzzes = 0, buzzStart = 0, lastPulseMs = 0;
 
     // Without a timer and without touch wakeup only a reboot ends it, as on the board.
     void lightSleep(std::uint64_t micro_seconds = sleep_no_timer, bool touch_wakeup = true) { sim::lightSleep(micro_seconds, touch_wakeup); }
@@ -421,6 +421,8 @@ namespace sim
     {
       if (level == vibration) { return true; }
       buzzes += (vibration == 0) ? 1 : 0;
+      if (!vibration) buzzStart = clockMs;
+      if (!level) lastPulseMs = clockMs - buzzStart;
       vibration = level;
       event("vibration", "%d", level);
       return true;

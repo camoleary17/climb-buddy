@@ -32,6 +32,7 @@ struct Navigation {
   int entry = -1, detailPage = 0, errorBack = kOverlayNone;
   int filter = -1, findPage = 0;
   int workoutRow = 0, statsPage = 0;
+  int exported = -1;
   bool finding = false, reviewing = false, restHint = false;
   int visitBack = kOverlayNone;
   LogKind proposed = LogKind::Attempt;
@@ -156,6 +157,7 @@ inline int listPage() {
   return overlay == kOverlayHistory ? nav.historyPage : overlay == kEntries ? nav.entriesPage : nav.page;
 }
 inline int listPages() {
+  if (overlay == kOverlayStats && nav.statsPage) return pageCount(pyramidFilled(sendsByGrade),kGradesPerPage);
   if (overlay == kTraining && workout.page == WorkoutPage::Records)
     return pageCount(history.workouts.count,3);
   if (overlay == kOverlayGrade) return pageCount(gradeCount(gradeRope), gradesPerPage(gradeRope));
@@ -196,7 +198,7 @@ inline void trainingControls(ControlList &c) {
     c.add(VibrateKey,{195,5,112,42});
     if (w.canAdjust(-1)) c.add(ShorterKey,{20,79,62,53});
     if (w.canAdjust(1)) c.add(LongerKey,{238,79,62,53});
-    c.footer(BackKey, w.protocol == Protocol::Repeaters ? SetsKey : HomeKey, StartKey);
+    c.footer(BackKey, w.warmUp() ? QuickLogKey : w.protocol == Protocol::Repeaters ? SetsKey : HomeKey, StartKey);
   } else if (w.paused) {
     c.footer(StopWorkoutKey, NoKey, PauseKey);
   } else {
@@ -230,8 +232,13 @@ inline void menuControls(ControlList &c) {
     case kMore: {
       const int mainKeys[] = {ActivitiesKey, SessionKey, StatsKey, MoreKey};
       const int moreKeys[] = {ClockKey, RestModeKey, SettingsKey, HelpKey};
-      for (int i = 0; i < 4; ++i)
-        c.add((overlay == kActivities || overlay == kChangeActivity) ? ActivityKey+i : overlay == kMore ? moreKeys[i] : mainKeys[i], tileBox(i));
+      const int activities[] = {ActivityKey, ActivityKey+1, RestModeKey, ActivityKey+3};
+      for (int i = 0; i < 4; ++i) {
+        if (overlay == kActivities && nav.restHint && i < 2) continue;
+        int key = overlay == kActivities ? activities[i] : overlay == kChangeActivity ? ActivityKey+i :
+                  overlay == kMore ? moreKeys[i] : mainKeys[i];
+        c.add(key,tileBox(i));
+      }
       if (overlay == kOverlayLog) c.footer(BackKey, HistoryKey, ClimberKey);
       else if (overlay == kChangeActivity) c.footer(BackKey, HomeKey, NoKey);
       else c.footer(BackKey, HomeKey, overlay == kMore ? ClimberKey : SessionKey);
@@ -322,7 +329,8 @@ inline void menuControls(ControlList &c) {
     case kHelp: c.footer(BackKey, HomeKey, NextKey); break;
     case kOverlayStats:
       c.add(StatsPageKey,{194,5,113,42});
-      c.footer(BackKey, HomeKey, HistoryKey);
+      if (listPages()>1) c.footer(BackKey,PrevKey,NextKey);
+      else c.footer(BackKey,HomeKey,HistoryKey);
       break;
   }
 }

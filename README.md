@@ -13,7 +13,7 @@ A pocket climbing pet for the M5Stack Core2. Log the session, and a pixel-art cl
 
 Stoki lives on your chalk bag. On first boot the four friends arrive to the Roll Call jingle. Once you choose a climber, their [own intro and sound](tools/startup/README.md) play when you power on or reset. Wake from sleep to return directly to your session.
 
-Pick Dusty, Kip, Craggy, or Momo. Log an attempt, a send, a warm-up, training, endurance, or a rest. Climbing and training earn happiness. A logged rest restores energy and can protect your streak. The climber's mood follows, and so do the weather and the place they stand in. Log enough days and they grow through five stages, put on a bit of gear, and keep a streak.
+Pick Dusty, Kip, Craggy, or Momo. Log an attempt, a send, a warm-up, training or a rest. Climbing and training earn happiness. A logged rest restores energy and can protect your streak. The climber's mood follows, and so do the weather and the place they stand in. Log enough days and they grow through five stages, put on a bit of gear, and keep a streak.
 
 All four climbers share one pet. Turn the board off and it still remembers who you picked, the happiness, and the record. The pictures live in the sketch, on the board's flash, at the size they were drawn.
 
@@ -31,6 +31,14 @@ All four climbers share one pet. Turn the board off and it still remembers who y
 - A 7 pm call, with a short tune and a buzz, on a day with nothing logged
 - The screen dims, then the board sleeps, so the battery lasts longer
 - Rest Mode with a countdown, a vibration cue and four optional games
+
+## Warm-up
+
+Choose **Menu → Activities → Warm-up**. Adjust the duration, then start the guided timer or use Quick Log to record a warm-up you already completed.
+
+| Set the timer | Follow the cues |
+| --- | --- |
+| ![Warm-up duration and vibration controls](sprites/previews/warm-setup.png) | ![The second stage of a one-minute warm-up](sprites/previews/warm-guide.png) |
 
 ## Training and Rest Mode
 
@@ -129,7 +137,8 @@ The three circles below the screen follow the buttons above them. On the home sc
 
 - Tap **ATTEMPT** (+2) or **SEND** (+10). You can switch between them before saving. Tap a grade to record it. If a different day has started since the last open entry, choose **CONTINUE** or **NEW SESSION**. **USE LAST** repeats the grade shown, **UNGRADED** skips the grade, and **CANCEL** leaves the log unchanged. Use the arrows or swipe vertically to change pages.
 - **RETRY** logs another attempt at the last graded climb. It stays visible with the receipt. **PREV SESSION** identifies a grade from an earlier visit. **SESSION** stays in its own spot. Tap **UNDO** within 15 seconds to reverse your latest log, edit or deletion. If the board says **NOT SAVED**, keep it powered and tap **RETRY SAVE**. **VIEW LOG** allows read-only review while a write is pending.
-- **MENU → ACTIVITIES** shows the happiness and energy change for a warm-up, training, endurance or rest. Tap the climber's **REST?** bubble to open this screen with Rest highlighted.
+- **MENU → ACTIVITIES** opens **WARM-UP**, **TRAINING**, **BREAK TIMER** and **LOG REST**. The **REST?** bubble offers the last two choices.
+- **WARM-UP** guides you through three stages of movement, traversing and easy climbing. Set 1–20 minutes, then tap **START**. At the end, tap **LOG WARM-UP** to save. Already warmed up? Choose **QUICK LOG**.
 - **ACTIVITIES → TRAINING** opens [guided workouts](docs/device-guide.md#guided-training). Set a duration for 7-second hangs with 3 seconds off, track attempts and sends through four sets of four boulders with a rest timer, or try 10-second hangs and easy continuous ARC climbing. **QUICK LOG** records one training activity immediately. For multiple repeater sets, choose **SETS**. **HISTORY → USE PLAN** brings an earlier workout back to setup.
 - **SESSION → VIEW / EDIT** lets you change a climb, switch an activity's type or delete an entry. Use **FILTER** to find matching entries. **BACK** and **HOME** keep the session open. Use **KEEP** to change an attempt to a send without reselecting its grade. Choose **END SESSION → SAVE & END** to finish.
 - **MENU → HISTORY** shows three sessions per page, newest first. Tap a row for the breakdown. **NOW** marks the open session. A **+** marks activity on multiple dates. Reopening a session alone leaves its dates unchanged. Tap the latest closed session and **REOPEN** to make corrections before the next log. **LIMITS** explains how much history fits.
@@ -140,11 +149,11 @@ Logging can add at most 100 happiness in a day, and the meter stops at 100. An u
 
 The **HAPPY** meter is red at 30 or below, amber from 31 to 60, and green above 60. Sad is the grey place, with rain, and the climber slumped. Okay is a calm idle. Happy, they pace or bounce and a heart pops up. Energy starts at 100. Climbing and training spend it, a logged rest brings a lot back, and each new day brings a little. Below 35 the climber looks tired and a bubble asks **REST?**. A log still earns its points at any energy, including zero.
 
-**MENU → PROGRESS** shows stage, days together, climbs, sends, streaks, weekly happiness and personal bests. Tap **PYRAMID** for sends by grade. **MORE** contains the clock, Rest Mode, settings and help.
+**MENU → PROGRESS** shows stage, days together, climbs, sends, streaks, weekly happiness and personal bests. Tap **PYRAMID** for sends by grade. Swipe or tap **NEXT** to see additional grades. **MORE** contains the clock, Rest Mode, settings and help.
 
-Tap **REST** within 15 seconds of an attempt or choose **MENU → MORE → REST MODE**. Set the break length, then tap **START REST**. Play **Beta Recall**, **Gear Pairs**, **Stick It** or **Catch**, or pick **JUST REST**. The same countdown runs throughout the break. Two short vibrations mark the end. A timed break leaves your log and pet stats alone. Use **MENU → ACTIVITIES → REST** to log a rest activity.
+Tap **BREAK TIMER** within 15 seconds of an attempt or choose **MENU → MORE → REST MODE**. Set the break length, then tap **START REST**. Play **Beta Recall**, **Gear Pairs**, **Stick It** or **Catch**, or pick **JUST REST**. The same countdown runs throughout the break. Two short vibrations mark the end. A timed break leaves your log and pet stats alone. Use **MENU → ACTIVITIES → LOG REST** to log a rest activity.
 
-From 9 pm to 7 am the place switches to its night picture, the climber sleeps at home, and an attempt or a send is a night climb in a headlamp. At 7 pm, if the day has nothing logged, the board calls: the screen lights, a short tune plays, the board buzzes, and the climber waves. Leave it alone and the screen dims after a minute, then the board sleeps after 90 seconds. A tap wakes it.
+From 9 pm to 7 am the place switches to its night picture, the climber sleeps at home, and an attempt or a send is a night climb in a headlamp. At 7 pm, if the day has nothing logged, the board calls: the screen lights, a short tune plays, the board buzzes, and the climber waves. Leave it alone and the screen dims after a minute, then the board sleeps after 90 seconds in the gym or five minutes at the crag. A tap wakes it.
 
 Growth counts protected days. A logged rest can protect up to two days per Monday week. A day with several logs still counts once. The pet starts as Rookie, then Scrambler at 3 logged days, Sender at 7, Crusher at 30, and Legend at 100. The log that reaches a new stage plays a short **LEVEL UP!**.
 
